@@ -919,7 +919,7 @@ export function BuyGiftCardFlow({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-            <span style={{ fontSize: 10.5, opacity: 0.92 }}>Seção especial</span>
+            <span style={{ fontSize: 10.5, opacity: 0.92 }}>Igrejas</span>
             <span
               style={{
                 fontSize: 8.5,
@@ -936,8 +936,8 @@ export function BuyGiftCardFlow({
             </span>
           </div>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 800 }}>Igrejas</div>
-            <div style={{ fontSize: 11.5, opacity: 0.9, marginTop: 2 }}>Líderes e convidados</div>
+            <div style={{ fontSize: 14, fontWeight: 800 }}>Líderes e convidados</div>
+            <div style={{ fontSize: 11.5, opacity: 0.88, marginTop: 2 }}>Enviar →</div>
           </div>
         </button>
       </div>

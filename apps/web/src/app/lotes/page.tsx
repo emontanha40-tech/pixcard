@@ -157,7 +157,7 @@ export default function PresentesAndBatchesPage() {
               </div>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <span style={{ fontSize: 15.5, fontWeight: 750 }}>Igrejas</span>
+                  <span style={{ fontSize: 15.5, fontWeight: 750 }}>Líderes e convidados</span>
                   <span
                     style={{
                       fontSize: 8.5,
@@ -172,7 +172,7 @@ export default function PresentesAndBatchesPage() {
                     Novo
                   </span>
                 </div>
-                <div style={{ fontSize: 12.5, color: '#6c827d', marginTop: 2 }}>Líderes e convidados</div>
+                <div style={{ fontSize: 12.5, color: '#6c827d', marginTop: 2 }}>Igrejas • Enviar →</div>
               </div>
             </div>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f1f1d" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>

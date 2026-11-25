@@ -1339,8 +1339,8 @@ export function BuyGiftCardFlow({
           }}
         >
           <img
-            src="/pixcard-hero.png"
-            alt="Exemplo PixCard — Vale-Presente Pix de R$ 200,00"
+            src="/pixcard-hero.png?v=2"
+            alt="Exemplo PixCard — Tainá Montanha — Você recebeu R$ 200,00"
             style={{
               display: 'block',
               width: '100%',

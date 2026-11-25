@@ -9,7 +9,14 @@ import {
   GIFT_NET_PRESETS_CENTS,
   type GiftCardThemeId,
 } from '@pixcard/core/browser';
-import { buildChurchMessage, CHURCH_DEPARTMENTS, CHURCH_ROLES } from '../lib/church-options';
+import {
+  CHURCH_AUDIENCE_OPTIONS,
+  getArtworksForSection,
+  getSectionTitle,
+  type ChurchAudienceTab,
+  type CustomCardArtwork,
+  type SectionKey,
+} from '../lib/card-designs';
 
 export interface HomeWalletSummary {
   custodyCents: number;
@@ -82,14 +89,21 @@ export function BuyGiftCardFlow({
   const [hideValues, setHideValues] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState<0 | 1 | 2 | 3>(0);
-  const [churchMode, setChurchMode] = useState(false);
-  const [churchDeptId, setChurchDeptId] = useState('escola_sabatina');
-  const [churchRoleId, setChurchRoleId] = useState('prof_es_adultos');
+
+  // Active Section + Personalized Card Artwork inside that section
+  const [activeSection, setActiveSection] = useState<SectionKey>('aniversario');
+  const [selectedArtworkId, setSelectedArtworkId] = useState<string>('aniv_classico');
+
+  // Smart Church Filter (3 tabs + specific quick chips — zero generic dropdowns)
+  const [churchTab, setChurchTab] = useState<ChurchAudienceTab>('escola_sabatina');
+  const [selectedChurchOptionId, setSelectedChurchOptionId] = useState<string>('es_adultos');
+
+  // Optional custom message toggle
+  const [customMessageEnabled, setCustomMessageEnabled] = useState(false);
+  const [personalMessage, setPersonalMessage] = useState<string>('');
 
   const [netAmountCents, setNetAmountCents] = useState<number>(GIFT_NET_PRESETS_CENTS[0]);
   const [customReais, setCustomReais] = useState<string>('');
-  const [themeId, setThemeId] = useState<GiftCardThemeId>('aniversario');
-  const [personalMessage, setPersonalMessage] = useState<string>('Que seu dia seja incrível! Aproveite como quiser.');
   const [recipientName, setRecipientName] = useState<string>('');
   const [recipientCpf, setRecipientCpf] = useState<string>('');
   const [recipientWhatsapp, setRecipientWhatsapp] = useState<string>('');
@@ -105,30 +119,64 @@ export function BuyGiftCardFlow({
   const [order, setOrder] = useState<CreatedOrderView | null>(null);
   const [copied, setCopied] = useState(false);
 
+  function openSection(section: SectionKey, presetCents?: number) {
+    const artworks = getArtworksForSection(section);
+    setActiveSection(section);
+    setSelectedArtworkId(artworks[0]!.id);
+    if (presetCents) {
+      setCustomReais('');
+      setNetAmountCents(presetCents);
+    }
+    if (section === 'igrejas') {
+      setChurchTab('escola_sabatina');
+      setSelectedChurchOptionId('es_adultos');
+    }
+    setCustomMessageEnabled(false);
+    setPersonalMessage('');
+    setErrorMessage(null);
+    setWizardStep(1);
+  }
+
   useEffect(() => {
     const igrejasParam = searchParams.get('igrejas');
     const temaParam = searchParams.get('tema');
     const novoParam = searchParams.get('novo');
     if (igrejasParam === '1') {
-      setChurchMode(true);
-      setThemeId('bencao');
-      setPersonalMessage(buildChurchMessage('escola_sabatina', 'prof_es_adultos'));
-      setWizardStep(1);
+      openSection('igrejas');
       return;
     }
     if (temaParam && GIFT_CARD_THEMES.some((t) => t.id === temaParam)) {
-      setChurchMode(false);
-      setThemeId(temaParam as GiftCardThemeId);
+      openSection(temaParam as GiftCardThemeId);
+      return;
     }
     if (novoParam === '1') {
-      setWizardStep(1);
+      openSection('aniversario');
     }
   }, [searchParams]);
 
-  const selectedTheme = useMemo(
-    () => GIFT_CARD_THEMES.find((t) => t.id === themeId) ?? GIFT_CARD_THEMES[0]!,
-    [themeId],
+  const sectionArtworks = useMemo(() => getArtworksForSection(activeSection), [activeSection]);
+
+  const selectedArtwork: CustomCardArtwork = useMemo(
+    () => sectionArtworks.find((a) => a.id === selectedArtworkId) ?? sectionArtworks[0]!,
+    [sectionArtworks, selectedArtworkId],
   );
+
+  const selectedChurchOption = useMemo(() => {
+    if (activeSection !== 'igrejas') return null;
+    const list = CHURCH_AUDIENCE_OPTIONS[churchTab];
+    return list.find((o) => o.id === selectedChurchOptionId) ?? list[0] ?? null;
+  }, [activeSection, churchTab, selectedChurchOptionId]);
+
+  // Final message sent to API: optional custom text if enabled & non-empty, otherwise clean card subtitle/default
+  const effectiveMessage = useMemo(() => {
+    if (customMessageEnabled && personalMessage.trim()) {
+      return personalMessage.trim();
+    }
+    if (activeSection === 'igrejas' && selectedChurchOption) {
+      return `${selectedChurchOption.detail} — ${selectedArtwork.defaultMessage}`;
+    }
+    return selectedArtwork.defaultMessage;
+  }, [customMessageEnabled, personalMessage, activeSection, selectedChurchOption, selectedArtwork]);
 
   const feeCents = DEFAULT_PLATFORM_FEE_CENTS;
   const grossAmountCents = netAmountCents + feeCents;
@@ -171,8 +219,8 @@ export function BuyGiftCardFlow({
         },
         body: JSON.stringify({
           netAmountCents,
-          themeId,
-          personalMessage,
+          themeId: selectedArtwork.backendThemeId,
+          personalMessage: effectiveMessage,
           scheduledAt: scheduleEnabled && scheduledAtLocal ? new Date(scheduledAtLocal).toISOString() : null,
           buyer: {
             name: buyerName,
@@ -351,7 +399,7 @@ export function BuyGiftCardFlow({
     );
   }
 
-  // WIZARD MODE (3 Quick Steps)
+  // WIZARD MODE (Section-specific Personalized Cards + Smart Filter + Optional Message)
   if (wizardStep > 0) {
     return (
       <main>
@@ -374,48 +422,67 @@ export function BuyGiftCardFlow({
               <path d="m15 18-6-6 6-6" />
             </svg>
           </button>
-          <span style={{ fontSize: 15, fontWeight: 750 }}>
-            {wizardStep === 1 ? '1/3 • Valor e tema' : wizardStep === 2 ? '2/3 • Quem recebe' : '3/3 • Finalizar Pix'}
-          </span>
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 14.5, fontWeight: 750 }}>{getSectionTitle(activeSection)}</div>
+            <div style={{ fontSize: 11.5, color: '#6c827d' }}>
+              {wizardStep === 1 ? 'Passo 1 de 3 • Cartão e valor' : wizardStep === 2 ? 'Passo 2 de 3 • Quem recebe' : 'Passo 3 de 3 • Finalizar Pix'}
+            </div>
+          </div>
           <span style={{ width: 38 }} />
         </div>
 
-        <div className="step-dots" style={{ marginBottom: 16 }}>
+        <div className="step-dots" style={{ marginBottom: 14 }}>
           <div className="step-dot" data-done={wizardStep > 1} data-active={wizardStep === 1} />
           <div className="step-dot" data-done={wizardStep > 2} data-active={wizardStep === 2} />
           <div className="step-dot" data-active={wizardStep === 3} />
         </div>
 
-        {/* Live Card Preview */}
+        {/* Live Personalized Card Preview */}
         <div
           style={{
             borderRadius: 22,
             padding: 20,
-            background: selectedTheme.gradient,
+            background: selectedArtwork.background,
             color: '#ffffff',
             marginBottom: 14,
             boxShadow: '0 12px 26px rgba(11, 46, 42, 0.16)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5 }}>
-            <strong>PixCard</strong>
-            <span style={{ background: 'rgba(0,0,0,0.22)', padding: '3px 10px', borderRadius: 999 }}>{selectedTheme.badge}</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
+            <strong>PixCard • {selectedArtwork.title}</strong>
+            <span
+              style={{
+                background: 'rgba(0,0,0,0.24)',
+                color: selectedArtwork.accent,
+                padding: '3px 10px',
+                borderRadius: 999,
+                fontWeight: 700,
+              }}
+            >
+              {selectedArtwork.badge}
+            </span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 14 }}>
             <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: '-0.02em' }}>{formatBrl(netAmountCents)}</div>
-            <div style={{ fontSize: 12.5, opacity: 0.92 }}>100% líquido via Pix</div>
+            <div style={{ fontSize: 12, opacity: 0.9 }}>
+              {activeSection === 'igrejas' && selectedChurchOption ? selectedChurchOption.label : '100% líquido via Pix'}
+            </div>
           </div>
-          <div style={{ fontSize: 13, opacity: 0.94, marginTop: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            Para <strong>{recipientName.trim() || 'Presenteado'}</strong> — “{personalMessage || selectedTheme.tagline}”
+          <div style={{ fontSize: 12.5, opacity: 0.94, marginTop: 8, lineHeight: 1.4 }}>
+            Para <strong>{recipientName.trim() || 'Presenteado'}</strong>
+            {customMessageEnabled && personalMessage.trim()
+              ? ` — “${personalMessage.trim()}”`
+              : ` • ${selectedArtwork.subtitle}`}
           </div>
         </div>
 
-        <form onSubmit={handleCreateOrder} className="surface-card" style={{ display: 'grid', gap: 14 }}>
+        <form onSubmit={handleCreateOrder} className="surface-card" style={{ display: 'grid', gap: 16 }}>
           {wizardStep === 1 && (
             <>
+              {/* Value Picker */}
               <div>
                 <label className="clean-label">Quanto o presenteado vai receber</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
                   {GIFT_NET_PRESETS_CENTS.map((preset) => {
                     const active = netAmountCents === preset && customReais === '';
                     return (
@@ -435,16 +502,12 @@ export function BuyGiftCardFlow({
                     );
                   })}
                 </div>
-              </div>
-
-              <div>
-                <label className="clean-label">Ou digite outro valor (R$ 20 a R$ 10.000)</label>
                 <input
                   type="number"
                   min={20}
                   max={10000}
                   step={1}
-                  placeholder="Ex.: 250"
+                  placeholder="Ou digite outro valor (R$ 20 a R$ 10.000)"
                   value={customReais}
                   onChange={(e) => {
                     setCustomReais(e.target.value);
@@ -454,27 +517,28 @@ export function BuyGiftCardFlow({
                     }
                   }}
                   className="clean-input"
+                  style={{ marginTop: 8 }}
                 />
               </div>
 
-              {churchMode && (
+              {/* Smart, Specific Church Filter (3 Focused Tabs + 1-Tap Chips) */}
+              {activeSection === 'igrejas' && (
                 <div
                   style={{
                     display: 'grid',
                     gap: 10,
-                    padding: 12,
-                    borderRadius: 14,
+                    padding: 13,
+                    borderRadius: 16,
                     background: '#f3f6f5',
-                    border: '1px solid #d5e2dd',
+                    border: '1px solid #d7e3de',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ fontSize: 13.5, color: '#0b2e2a' }}>Igrejas — Líderes e convidados</strong>
+                    <strong style={{ fontSize: 13.5, color: '#0b2e2a' }}>Para quem é a premiação?</strong>
                     <span
                       style={{
-                        fontSize: 9.5,
+                        fontSize: 9,
                         fontWeight: 800,
-                        letterSpacing: 0.4,
                         textTransform: 'uppercase',
                         padding: '2px 7px',
                         borderRadius: 999,
@@ -482,140 +546,225 @@ export function BuyGiftCardFlow({
                         color: '#ffffff',
                       }}
                     >
-                      Novo
+                      IASD
                     </span>
                   </div>
-                  <div>
-                    <label className="clean-label">Departamento / Área</label>
-                    <select
-                      className="clean-input"
-                      value={churchDeptId}
-                      onChange={(e) => {
-                        const d = e.target.value;
-                        setChurchDeptId(d);
-                        setPersonalMessage(buildChurchMessage(d, churchRoleId));
-                      }}
-                    >
-                      {CHURCH_DEPARTMENTS.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
+
+                  {/* 3-tab audience filter */}
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                      gap: 4,
+                      background: '#e3ece8',
+                      padding: 3,
+                      borderRadius: 12,
+                    }}
+                  >
+                    {(
+                      [
+                        { id: 'escola_sabatina', label: 'Escola Sabatina' },
+                        { id: 'departamentos', label: 'Departamentos' },
+                        { id: 'convidados', label: 'Convidados' },
+                      ] as const
+                    ).map((t) => {
+                      const active = churchTab === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            setChurchTab(t.id);
+                            const first = CHURCH_AUDIENCE_OPTIONS[t.id][0]!;
+                            setSelectedChurchOptionId(first.id);
+                            setSelectedArtworkId(first.artworkId);
+                            if (customMessageEnabled) {
+                              setPersonalMessage(first.suggestedMessage);
+                            }
+                          }}
+                          style={{
+                            border: 'none',
+                            borderRadius: 9,
+                            padding: '8px 4px',
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: active ? '#ffffff' : 'transparent',
+                            color: active ? '#065f46' : '#425955',
+                            boxShadow: active ? '0 1px 4px rgba(11,46,42,0.08)' : 'none',
+                          }}
+                        >
+                          {t.label}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div>
-                    <label className="clean-label">Cargo / Função</label>
-                    <select
-                      className="clean-input"
-                      value={churchRoleId}
-                      onChange={(e) => {
-                        const r = e.target.value;
-                        setChurchRoleId(r);
-                        setPersonalMessage(buildChurchMessage(churchDeptId, r));
-                      }}
-                    >
-                      <optgroup label="Escola Sabatina (Professores e Direção)">
-                        {CHURCH_ROLES.filter((r) => r.group === 'escola_sabatina').map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Líderes e Oficiais">
-                        {CHURCH_ROLES.filter((r) => r.group === 'lideres').map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Convidados e Pregadores">
-                        {CHURCH_ROLES.filter((r) => r.group === 'convidados').map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    </select>
+
+                  {/* Specific 1-tap role/department chips */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 7 }}>
+                    {CHURCH_AUDIENCE_OPTIONS[churchTab].map((opt) => {
+                      const active = opt.id === selectedChurchOptionId;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedChurchOptionId(opt.id);
+                            setSelectedArtworkId(opt.artworkId);
+                            if (customMessageEnabled) {
+                              setPersonalMessage(opt.suggestedMessage);
+                            }
+                          }}
+                          style={{
+                            padding: '9px 10px',
+                            borderRadius: 11,
+                            border: active ? '1.5px solid #059669' : '1px solid #d5e0dc',
+                            background: active ? '#e6f7f1' : '#ffffff',
+                            color: active ? '#065f46' : '#0f1f1d',
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <div style={{ fontSize: 12.5, fontWeight: 750 }}>{opt.label}</div>
+                          <div style={{ fontSize: 10.5, color: '#5c726d', marginTop: 1 }}>{opt.detail}</div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
+              {/* Section-Specific Personalized Gift Cards (replaces generic category repeat!) */}
               <div>
-                <label className="clean-label">Escolha o tema</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
-                  {GIFT_CARD_THEMES.map((theme) => {
-                    const active = theme.id === themeId && !churchMode;
+                <label className="clean-label">Escolha o cartão personalizado</label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 9 }}>
+                  {sectionArtworks.map((art) => {
+                    const active = art.id === selectedArtwork.id;
                     return (
                       <button
-                        key={theme.id}
+                        key={art.id}
                         type="button"
-                        onClick={() => {
-                          setChurchMode(false);
-                          setThemeId(theme.id);
-                        }}
+                        onClick={() => setSelectedArtworkId(art.id)}
                         style={{
-                          padding: 10,
-                          borderRadius: 14,
-                          background: theme.gradient,
-                          color: '#fff',
-                          border: active ? '2.5px solid #0b2e2a' : '2px solid transparent',
+                          padding: 12,
+                          borderRadius: 15,
+                          background: art.background,
+                          color: '#ffffff',
+                          border: active ? '2.5px solid #059669' : '2px solid transparent',
                           textAlign: 'left',
                           cursor: 'pointer',
+                          minHeight: 84,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          boxShadow: active ? '0 0 0 2px #d1fae5' : 'none',
                         }}
                       >
-                        <div style={{ fontSize: 10, opacity: 0.9 }}>{theme.badge}</div>
-                        <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 4 }}>{theme.name}</div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                          <span style={{ fontSize: 10, color: art.accent, fontWeight: 700 }}>{art.badge}</span>
+                          {active && <span style={{ fontSize: 11, fontWeight: 800 }}>✓</span>}
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 800 }}>{art.title}</div>
+                          <div style={{ fontSize: 10.5, opacity: 0.86, marginTop: 2 }}>{art.subtitle}</div>
+                        </div>
                       </button>
                     );
                   })}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setChurchMode(true);
-                      setThemeId('bencao');
-                      setPersonalMessage(buildChurchMessage(churchDeptId, churchRoleId));
-                    }}
-                    style={{
-                      padding: 10,
-                      borderRadius: 14,
-                      background: 'linear-gradient(135deg, #1b3b36 0%, #0f5c4d 100%)',
-                      color: '#fff',
-                      border: churchMode ? '2.5px solid #0b2e2a' : '2px solid transparent',
-                      textAlign: 'left',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-                      <span style={{ fontSize: 10, opacity: 0.9 }}>Igrejas</span>
-                      <span
-                        style={{
-                          fontSize: 8.5,
-                          fontWeight: 800,
-                          textTransform: 'uppercase',
-                          padding: '1.5px 6px',
-                          borderRadius: 999,
-                          background: '#ffffff',
-                          color: '#0b2e2a',
-                        }}
-                      >
-                        Novo
-                      </span>
-                    </div>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 4 }}>Líderes e convidados</div>
-                  </button>
                 </div>
               </div>
 
-              <div>
-                <label className="clean-label">Mensagem no cartão</label>
-                <textarea
-                  rows={2}
-                  maxLength={240}
-                  value={personalMessage}
-                  onChange={(e) => setPersonalMessage(e.target.value)}
-                  className="clean-input"
-                  style={{ resize: 'none' }}
-                />
+              {/* Optional Custom Message */}
+              <div
+                style={{
+                  padding: 12,
+                  borderRadius: 14,
+                  border: '1px solid #e3eae7',
+                  background: '#fafcfb',
+                  display: 'grid',
+                  gap: 10,
+                }}
+              >
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0f1f1d' }}>
+                      Adicionar mensagem personalizada
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#6c827d' }}>Opcional — se preferir, vai com o cartão limpo</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={customMessageEnabled}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setCustomMessageEnabled(next);
+                      if (next && !personalMessage.trim()) {
+                        setPersonalMessage(
+                          selectedChurchOption?.suggestedMessage ?? selectedArtwork.defaultMessage,
+                        );
+                      }
+                    }}
+                    style={{ width: 19, height: 19, accentColor: '#059669' }}
+                  />
+                </label>
+
+                {customMessageEnabled && (
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    <textarea
+                      rows={3}
+                      maxLength={240}
+                      placeholder="Escreva sua mensagem pessoal (opcional)..."
+                      value={personalMessage}
+                      onChange={(e) => setPersonalMessage(e.target.value)}
+                      className="clean-input"
+                      style={{ resize: 'none', fontSize: 14.5 }}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPersonalMessage(
+                            selectedChurchOption?.suggestedMessage ?? selectedArtwork.defaultMessage,
+                          )
+                        }
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#059669',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                      >
+                        Usar sugestão pronta
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPersonalMessage('')}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#6c827d',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                      >
+                        Limpar
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <button type="button" className="btn-primary" onClick={() => setWizardStep(2)}>
@@ -737,6 +886,10 @@ export function BuyGiftCardFlow({
 
               <div className="summary-list">
                 <div className="summary-row" style={{ padding: '12px 14px' }}>
+                  <span style={{ fontSize: 14, color: '#425955' }}>Cartão escolhido</span>
+                  <strong style={{ fontSize: 13.5 }}>{selectedArtwork.title}</strong>
+                </div>
+                <div className="summary-row" style={{ padding: '12px 14px' }}>
                   <span style={{ fontSize: 14, color: '#425955' }}>Presente líquido</span>
                   <strong>{formatBrl(netAmountCents)}</strong>
                 </div>
@@ -762,10 +915,9 @@ export function BuyGiftCardFlow({
     );
   }
 
-  // HOME — ORIGINAL PIXCARD IDENTITY (Clean, Modern, Practical)
+  // HOME — EXACT APPROVED LAYOUT
   return (
     <main>
-      {/* Own PixCard Brand Topbar */}
       <header className="topbar">
         <div className="brand-lockup">
           <span className="brand-mark">
@@ -807,7 +959,6 @@ export function BuyGiftCardFlow({
         </div>
       </header>
 
-      {/* Original PixCard Emerald Hero */}
       <section className="hero-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, opacity: 0.88 }}>
           <span>Saldo em custódia</span>
@@ -822,7 +973,7 @@ export function BuyGiftCardFlow({
           {hideValues ? '•• cartões ativos' : `${initialSummary?.activeCardsCount ?? 0} cartões prontos para resgate`}
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
-          <button type="button" className="hero-btn-light" onClick={() => setWizardStep(1)}>
+          <button type="button" className="hero-btn-light" onClick={() => openSection('aniversario')}>
             <span>Novo presente</span>
             <span>→</span>
           </button>
@@ -832,29 +983,24 @@ export function BuyGiftCardFlow({
         </div>
       </section>
 
-      {/* Quick 1-tap Value Picker */}
       <div className="section-header">
         <h2 className="section-title">Enviar em 1 toque</h2>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
         {GIFT_NET_PRESETS_CENTS.map((preset) => (
           <button
             key={preset}
             type="button"
             className="pill-choice"
             style={{ padding: '12px 4px', fontSize: 14 }}
-            onClick={() => {
-              setCustomReais('');
-              setNetAmountCents(preset);
-              setWizardStep(1);
-            }}
+            onClick={() => openSection('aniversario', preset)}
           >
             R$ {preset / 100}
           </button>
         ))}
       </div>
 
-      {/* Fixed 2-Column Gift Card Themes Grid (zero horizontal movement) */}
+      {/* Fixed 2-Column Gift Card Themes Grid */}
       <div className="section-header">
         <h2 className="section-title">Temas de presente</h2>
         <Link href="/lotes" style={{ fontSize: 13, fontWeight: 700, color: '#059669', textDecoration: 'none' }}>
@@ -866,11 +1012,7 @@ export function BuyGiftCardFlow({
           <button
             key={theme.id}
             type="button"
-            onClick={() => {
-              setChurchMode(false);
-              setThemeId(theme.id);
-              setWizardStep(1);
-            }}
+            onClick={() => openSection(theme.id)}
             style={{
               padding: 14,
               borderRadius: 18,
@@ -894,15 +1036,9 @@ export function BuyGiftCardFlow({
           </button>
         ))}
 
-        {/* Seção Igrejas — Líderes e convidados com selo pequeno "Novo" */}
         <button
           type="button"
-          onClick={() => {
-            setChurchMode(true);
-            setThemeId('bencao');
-            setPersonalMessage(buildChurchMessage(churchDeptId, churchRoleId));
-            setWizardStep(1);
-          }}
+          onClick={() => openSection('igrejas')}
           style={{
             padding: 14,
             borderRadius: 18,
@@ -942,7 +1078,6 @@ export function BuyGiftCardFlow({
         </button>
       </div>
 
-      {/* Original 2-Column Clean KPI Grid */}
       <div className="section-header">
         <h2 className="section-title">Resumo da conta</h2>
         <Link href="/painel" style={{ fontSize: 13, fontWeight: 700, color: '#059669', textDecoration: 'none' }}>
@@ -972,7 +1107,6 @@ export function BuyGiftCardFlow({
         </Link>
       </div>
 
-      {/* Expandable PixCard Protection Guide */}
       <div style={{ marginTop: 14 }}>
         <button type="button" className="action-tile" onClick={() => setGuideOpen((v) => !v)}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -997,7 +1131,7 @@ export function BuyGiftCardFlow({
             strokeWidth="2.1"
             strokeLinecap="round"
             strokeLinejoin="round"
-            style={{ transform: guideOpen ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease', flexShrink: 0 }}
+            style={{ transform: guideOpen ? 'rotate(90deg)' : 'none', flexShrink: 0 }}
           >
             <path d="m9 18 6-6-6-6" />
           </svg>

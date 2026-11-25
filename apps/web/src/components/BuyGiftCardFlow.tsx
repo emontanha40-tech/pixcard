@@ -959,28 +959,34 @@ export function BuyGiftCardFlow({
         </div>
       </header>
 
-      <section className="hero-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, opacity: 0.88 }}>
-          <span>Saldo em custódia</span>
-          <span style={{ background: 'rgba(255,255,255,0.14)', padding: '3px 10px', borderRadius: 999, fontWeight: 700 }}>
-            Trava CPF ativa
-          </span>
-        </div>
-        <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: '-0.03em', margin: '8px 0 4px', fontVariantNumeric: 'tabular-nums' }}>
-          {money(initialSummary?.custodyCents ?? 0)}
-        </div>
-        <div style={{ fontSize: 13, opacity: 0.85, marginBottom: 18 }}>
-          {hideValues ? '•• cartões ativos' : `${initialSummary?.activeCardsCount ?? 0} cartões prontos para resgate`}
-        </div>
-        <div style={{ display: 'flex', gap: 10 }}>
-          <button type="button" className="hero-btn-light" onClick={() => openSection('aniversario')}>
-            <span>Novo presente</span>
-            <span>→</span>
-          </button>
-          <Link href="/lotes" className="hero-btn-ghost">
-            Lotes CSV
-          </Link>
-        </div>
+      <section style={{ marginBottom: 4 }}>
+        <button
+          type="button"
+          onClick={() => openSection('aniversario')}
+          aria-label="Enviar um PixCard"
+          style={{
+            display: 'block',
+            width: '100%',
+            padding: 0,
+            border: 'none',
+            borderRadius: 24,
+            overflow: 'hidden',
+            background: '#092522',
+            boxShadow: '0 14px 30px rgba(11, 46, 42, 0.18)',
+            cursor: 'pointer',
+          }}
+        >
+          <img
+            src="/pixcard-hero.png"
+            alt="Exemplo PixCard — Vale-Presente Pix de R$ 200,00"
+            style={{
+              display: 'block',
+              width: '100%',
+              height: 'auto',
+              objectFit: 'cover',
+            }}
+          />
+        </button>
       </section>
 
       <div className="section-header">

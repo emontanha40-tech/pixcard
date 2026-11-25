@@ -19,10 +19,10 @@ export default async function OpsDashboardPage() {
   }
 
   return (
-    <main style={{ maxWidth: 1040, margin: '0 auto', padding: '40px 20px 64px' }}>
-      <h1 style={{ fontSize: 34, margin: '0 0 8px' }}>Painel Operacional &amp; Conciliação do Ledger</h1>
-      <p style={{ color: '#cbd5e1', margin: '0 0 28px' }}>
-        Prova contábil em tempo real (partidas dobradas em centavos inteiros), NFS-e sobre taxas e auditoria LGPD.
+    <main>
+      <h1 className="brand-greeting">Painel &amp; Ledger</h1>
+      <p style={{ color: '#6b7280', fontSize: 14, margin: '12px 0 8px', lineHeight: 1.5 }}>
+        Conciliação em tempo real, notas fiscais sobre a taxa e auditoria de segurança.
       </p>
       <OpsDashboardView initialData={data} requiresAuth={requiresAuth} />
     </main>

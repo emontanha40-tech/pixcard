@@ -1,84 +1,60 @@
-import { BuyGiftCardFlow } from '../components/BuyGiftCardFlow';
+import { BuyGiftCardFlow, type HomeWalletSummary } from '../components/BuyGiftCardFlow';
 
 export const dynamic = 'force-dynamic';
-
-interface HealthPayload {
-  status: string;
-  phase?: number;
-  dependencies?: {
-    postgres: string;
-    redis: string;
-    ledgerBalanced: boolean;
-  };
-}
 
 interface InvariantsPayload {
   adapterMode?: string;
 }
 
-async function fetchSystemStatus(): Promise<{ health: HealthPayload | null; adapterMode: string }> {
+interface DashboardPayload {
+  ledgerZeroSumVerified?: boolean;
+  trialBalance?: {
+    accounts?: Record<string, { netCents?: number }>;
+  };
+  counts?: {
+    giftCardsByStatus?: Record<string, number>;
+    nfseIssuedCount?: number;
+  };
+}
+
+async function fetchHomeData(): Promise<{
+  adapterMode: string;
+  apiOnline: boolean;
+  summary: HomeWalletSummary | null;
+}> {
   const apiUrl = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:3100';
   try {
-    const [healthRes, invRes] = await Promise.all([
-      fetch(`${apiUrl}/health`, { cache: 'no-store' }),
+    const [invRes, dashRes] = await Promise.all([
       fetch(`${apiUrl}/api/v1/system/invariants`, { cache: 'no-store' }),
+      fetch(`${apiUrl}/api/v1/ops/dashboard`, { cache: 'no-store' }),
     ]);
-    const health = healthRes.ok ? ((await healthRes.json()) as HealthPayload) : null;
     const inv = invRes.ok ? ((await invRes.json()) as InvariantsPayload) : null;
-    return { health, adapterMode: inv?.adapterMode ?? 'mock' };
+    const dash = dashRes.ok ? ((await dashRes.json()) as DashboardPayload) : null;
+
+    const summary: HomeWalletSummary | null = dash
+      ? {
+          custodyCents: dash.trialBalance?.accounts?.LIABILITY_GIFT_CUSTODY?.netCents ?? 0,
+          feeRevenueCents: dash.trialBalance?.accounts?.REVENUE_PLATFORM_FEE?.netCents ?? 0,
+          activeCardsCount:
+            (dash.counts?.giftCardsByStatus?.AVAILABLE ?? 0) +
+            (dash.counts?.giftCardsByStatus?.PAID_SCHEDULED ?? 0),
+          redeemedCardsCount: dash.counts?.giftCardsByStatus?.REDEEMED ?? 0,
+          nfseCount: dash.counts?.nfseIssuedCount ?? 0,
+          ledgerBalanced: Boolean(dash.ledgerZeroSumVerified),
+        }
+      : null;
+
+    return {
+      adapterMode: inv?.adapterMode ?? 'mock',
+      apiOnline: invRes.ok,
+      summary,
+    };
   } catch {
-    return { health: null, adapterMode: 'mock' };
+    return { adapterMode: 'mock', apiOnline: false, summary: null };
   }
 }
 
 export default async function HomePage() {
-  const { health, adapterMode } = await fetchSystemStatus();
-
-  return (
-    <main
-      style={{
-        maxWidth: 1040,
-        margin: '0 auto',
-        padding: '40px 20px 64px',
-      }}
-    >
-      <div
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 8,
-          padding: '6px 14px',
-          borderRadius: 999,
-          background: 'rgba(16, 185, 129, 0.14)',
-          border: '1px solid rgba(16, 185, 129, 0.35)',
-          color: '#6ee7b7',
-          fontSize: 13,
-          fontWeight: 600,
-          marginBottom: 18,
-        }}
-      >
-        <span>PixCard v1.0</span>
-        <span>•</span>
-        <span>
-          {health?.status === 'ok'
-            ? adapterMode === 'production'
-              ? 'Produção Ativa • Pix, DICT & NFS-e'
-              : adapterMode === 'hybrid'
-                ? 'Modo Híbrido Ativo'
-                : 'Modo Demonstração • Fluxo Completo Ativo'
-            : 'Verificando API'}
-        </span>
-      </div>
-
-      <h1 style={{ fontSize: 38, lineHeight: 1.15, margin: '0 0 10px' }}>
-        Presenteie em dinheiro via Pix com um cartão inesquecível
-      </h1>
-      <p style={{ fontSize: 16, color: '#cbd5e1', maxWidth: 680, margin: '0 0 32px' }}>
-        Escolha o valor líquido do presente, personalize a arte e agende o disparo no WhatsApp.
-        O presenteado recebe 100% do valor com trava de titularidade por CPF.
-      </p>
-
-      <BuyGiftCardFlow adapterMode={adapterMode} />
-    </main>
-  );
+  const { adapterMode, apiOnline, summary } = await fetchHomeData();
+  return <BuyGiftCardFlow adapterMode={adapterMode} apiOnline={apiOnline} initialSummary={summary} />;
 }

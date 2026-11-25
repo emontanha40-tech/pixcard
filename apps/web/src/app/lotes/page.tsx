@@ -5,11 +5,26 @@ import { useState } from 'react';
 const SAMPLE_CSV = [
   'nome;cpf;whatsapp;valor_reais;tema;mensagem',
   'Maria Oliveira;52998224725;(11) 98765-4321;100,00;metas;Parabens pelo resultado!',
-  'Carlos Santos;11144477735;(21) 99988-7766;150,00;bencao;Gratidão por caminhar conosco!',
+  'Carlos Santos;11144477735;(21) 99988-7766;150,00;bencao;Gratidao por caminhar conosco!',
 ].join('\n');
 
 function formatBrl(cents: number): string {
   return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+function maskCpfInput(raw: string): string {
+  const d = raw.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
+  if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+}
+
+function maskPhoneInput(raw: string): string {
+  const d = raw.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d;
+  if (d.length <= 7) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
 export default function BatchesPage() {
@@ -34,17 +49,6 @@ export default function BatchesPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const inputStyle: React.CSSProperties = {
-    width: '100%',
-    padding: '10px 14px',
-    borderRadius: 10,
-    border: '1px solid rgba(148, 163, 184, 0.28)',
-    background: 'rgba(15, 23, 42, 0.78)',
-    color: '#f8fafc',
-    fontSize: 14,
-    boxSizing: 'border-box',
-  };
-
   async function handleDryRun() {
     setError(null);
     setLoading(true);
@@ -56,7 +60,7 @@ export default function BatchesPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.message ?? 'Erro ao validar CSV.');
+        setError(data.message ?? 'Erro ao validar planilha.');
         return;
       }
       setDryRun(data);
@@ -112,163 +116,145 @@ export default function BatchesPage() {
   }
 
   return (
-    <main style={{ maxWidth: 960, margin: '0 auto', padding: '40px 20px 64px' }}>
-      <h1 style={{ fontSize: 34, margin: '0 0 10px' }}>Envio em Lote — Empresas &amp; Igrejas</h1>
-      <p style={{ color: '#cbd5e1', margin: '0 0 28px' }}>
-        Suba ou cole sua lista CSV, valide CPF e WhatsApp antes de gerar a cobrança e pague todos os
-        presentes em um <strong>único Pix consolidado</strong>.
+    <main>
+      <h1 className="brand-greeting">Envios em Lote</h1>
+      <p style={{ color: '#6b7280', fontSize: 14, margin: '12px 0 18px', lineHeight: 1.5 }}>
+        Ideal para empresas e igrejas: valide sua lista antes e pague todos os cartões em um único Pix consolidado.
       </p>
 
-      <form
-        onSubmit={handleCreateBatch}
-        style={{
-          background: 'rgba(15, 23, 42, 0.75)',
-          border: '1px solid rgba(148, 163, 184, 0.22)',
-          borderRadius: 20,
-          padding: 24,
-          display: 'grid',
-          gap: 16,
-        }}
-      >
-        <div style={{ display: 'flex', gap: 12 }}>
-          {(['COMPANY', 'CHURCH'] as const).map((type) => (
+      <form onSubmit={handleCreateBatch} className="wallet-card">
+        <div className="wallet-card-header">
+          <span>Novo Lote CSV</span>
+          <span className="wallet-card-meta">Pix único</span>
+        </div>
+
+        <div className="wallet-card-body" style={{ padding: 18, gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <button
-              key={type}
               type="button"
-              onClick={() => setOrganizationType(type)}
-              style={{
-                padding: '10px 16px',
-                borderRadius: 10,
-                border: organizationType === type ? '2px solid #34d399' : '1px solid rgba(148,163,184,0.3)',
-                background: organizationType === type ? 'rgba(16,185,129,0.18)' : 'transparent',
-                color: '#f8fafc',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
+              className="pill-choice"
+              data-active={organizationType === 'COMPANY'}
+              onClick={() => setOrganizationType('COMPANY')}
             >
-              {type === 'COMPANY' ? 'Empresa (Premiação/Metas)' : 'Igreja (Campanhas/Ação Social)'}
+              Empresa
             </button>
-          ))}
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-          <input
-            required
-            placeholder="Nome do responsável"
-            value={buyerName}
-            onChange={(e) => setBuyerName(e.target.value)}
-            style={inputStyle}
-          />
-          <input
-            required
-            placeholder="CPF do responsável"
-            value={buyerCpf}
-            onChange={(e) => setBuyerCpf(e.target.value)}
-            style={inputStyle}
-          />
-          <input
-            required
-            placeholder="WhatsApp do responsável"
-            value={buyerWhatsapp}
-            onChange={(e) => setBuyerWhatsapp(e.target.value)}
-            style={inputStyle}
-          />
-        </div>
-
-        <div>
-          <label style={{ display: 'block', fontSize: 13, color: '#cbd5e1', marginBottom: 6 }}>
-            CSV (colunas: nome;cpf;whatsapp;valor_reais;tema;mensagem)
-          </label>
-          <textarea
-            rows={6}
-            value={csvContent}
-            onChange={(e) => setCsvContent(e.target.value)}
-            style={{ ...inputStyle, fontFamily: 'monospace' }}
-          />
-        </div>
-
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleDryRun}
-            style={{
-              padding: '11px 18px',
-              borderRadius: 12,
-              border: '1px solid rgba(148,163,184,0.35)',
-              background: '#1e293b',
-              color: '#f8fafc',
-              fontWeight: 700,
-              cursor: 'pointer',
-            }}
-          >
-            Validar CSV (Dry-Run)
-          </button>
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              padding: '11px 22px',
-              borderRadius: 12,
-              border: 'none',
-              background: 'linear-gradient(135deg, #10b981, #0ea5e9)',
-              color: '#032016',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            Gerar Pix Consolidado do Lote
-          </button>
-        </div>
-
-        {error && <div style={{ color: '#fda4af', fontSize: 14 }}>{error}</div>}
-
-        {dryRun && (
-          <div style={{ padding: 16, borderRadius: 14, background: 'rgba(30, 41, 59, 0.65)', fontSize: 14 }}>
-            <strong>Relatório Dry-Run:</strong> {dryRun.validCount} válidas • {dryRun.invalidCount} com erro • Total Pix
-            Consolidado: <strong>{formatBrl(dryRun.consolidatedPricing.totalGrossCents)}</strong> (Líquido{' '}
-            {formatBrl(dryRun.consolidatedPricing.totalNetCents)} + Taxa{' '}
-            {formatBrl(dryRun.consolidatedPricing.totalFeeCents)})
-            {dryRun.invalidRows.length > 0 && (
-              <ul style={{ margin: '8px 0 0', color: '#fda4af' }}>
-                {dryRun.invalidRows.map((row) => (
-                  <li key={row.lineNumber}>
-                    Linha {row.lineNumber}: {row.errors.join(', ')}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <button
+              type="button"
+              className="pill-choice"
+              data-active={organizationType === 'CHURCH'}
+              onClick={() => setOrganizationType('CHURCH')}
+            >
+              Igreja
+            </button>
           </div>
-        )}
 
-        {createdOrder && (
-          <div style={{ padding: 18, borderRadius: 14, background: 'rgba(16, 185, 129, 0.14)', fontSize: 14 }}>
-            <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 6 }}>
-              Lote criado ({createdOrder.giftCardCount} cartões) — Status: {createdOrder.status}
+          <div>
+            <label className="clean-label">Responsável pelo envio</label>
+            <input
+              required
+              placeholder="Nome completo"
+              value={buyerName}
+              onChange={(e) => setBuyerName(e.target.value)}
+              className="clean-input"
+            />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div>
+              <label className="clean-label">CPF</label>
+              <input
+                required
+                inputMode="numeric"
+                placeholder="000.000.000-00"
+                value={buyerCpf}
+                onChange={(e) => setBuyerCpf(maskCpfInput(e.target.value))}
+                className="clean-input"
+              />
             </div>
             <div>
-              Pix Consolidado: <strong>{formatBrl(createdOrder.pricing.totalGrossCents)}</strong>
+              <label className="clean-label">WhatsApp</label>
+              <input
+                required
+                inputMode="tel"
+                placeholder="(11) 99999-8888"
+                value={buyerWhatsapp}
+                onChange={(e) => setBuyerWhatsapp(maskPhoneInput(e.target.value))}
+                className="clean-input"
+              />
             </div>
-            {createdOrder.status === 'PENDING_PAYMENT' && (
-              <button
-                type="button"
-                onClick={handleSimulateConsolidatedPayment}
-                style={{
-                  marginTop: 12,
-                  padding: '10px 16px',
-                  borderRadius: 10,
-                  border: 'none',
-                  background: '#10b981',
-                  color: '#032016',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                }}
-              >
-                Simular Pagamento Pix Consolidado (Modo Mock)
-              </button>
-            )}
           </div>
-        )}
+
+          <div>
+            <label className="clean-label">Lista CSV (nome;cpf;whatsapp;valor_reais;tema;mensagem)</label>
+            <textarea
+              rows={5}
+              value={csvContent}
+              onChange={(e) => setCsvContent(e.target.value)}
+              className="clean-input"
+              style={{ fontFamily: 'ui-monospace, SFMono-Regular, monospace', fontSize: 12.5 }}
+            />
+          </div>
+
+          {error && <div className="error-box">{error}</div>}
+
+          <div style={{ display: 'grid', gap: 8 }}>
+            <button type="button" disabled={loading} onClick={handleDryRun} className="btn-secondary">
+              Validar lista antes (Dry-Run)
+            </button>
+            <button type="submit" disabled={loading} className="btn-primary">
+              {loading ? 'Processando...' : 'Gerar Pix consolidado'}
+            </button>
+          </div>
+
+          {dryRun && (
+            <div className="wallet-group">
+              <div className="wallet-row" style={{ padding: '12px 14px' }}>
+                <span className="row-label" style={{ fontSize: 14 }}>Linhas válidas</span>
+                <span className="row-value" style={{ fontSize: 14.5, color: '#059669' }}>
+                  {dryRun.validCount} ok {dryRun.invalidCount > 0 ? `• ${dryRun.invalidCount} erro(s)` : ''}
+                </span>
+              </div>
+              <div className="wallet-row" style={{ padding: '12px 14px' }}>
+                <span className="row-label" style={{ fontSize: 14 }}>Total Pix consolidado</span>
+                <span className="row-value" style={{ fontSize: 15 }}>
+                  {formatBrl(dryRun.consolidatedPricing.totalGrossCents)}
+                </span>
+              </div>
+              {dryRun.invalidRows.length > 0 && (
+                <div style={{ padding: '10px 14px', fontSize: 12.5, color: '#be123c', background: '#fff1f2' }}>
+                  {dryRun.invalidRows.map((r) => (
+                    <div key={r.lineNumber}>Linha {r.lineNumber}: {r.errors.join(', ')}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {createdOrder && (
+            <div className="wallet-group" style={{ borderColor: '#a7f3d0' }}>
+              <div className="wallet-row" style={{ background: '#ecfdf5' }}>
+                <div>
+                  <div className="row-label" style={{ fontWeight: 700, color: '#065f46' }}>
+                    Lote criado ({createdOrder.giftCardCount} cartões)
+                  </div>
+                  <div className="row-sublabel" style={{ color: '#047857' }}>
+                    {createdOrder.status === 'PAID' ? 'Pago e liberado para envio' : 'Aguardando pagamento do Pix'}
+                  </div>
+                </div>
+                <span className="row-value" style={{ color: '#065f46' }}>
+                  {formatBrl(createdOrder.pricing.totalGrossCents)}
+                </span>
+              </div>
+              {createdOrder.status === 'PENDING_PAYMENT' && (
+                <div style={{ padding: 12 }}>
+                  <button type="button" onClick={handleSimulateConsolidatedPayment} className="btn-emerald">
+                    Simular pagamento do lote (Demo)
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </form>
     </main>
   );

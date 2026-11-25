@@ -1,0 +1,24 @@
+{
+  "name": "pixcard-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@pixcard/core && npm run build --workspace=@pixcard/database && npm run build --workspace=@pixcard/api && npm run build --workspace=@pixcard/web",
+    "build:backend": "npm run build --workspace=@pixcard/core && npm run build --workspace=@pixcard/database && npm run build --workspace=@pixcard/api",
+    "typecheck": "npm run typecheck --workspace=@pixcard/core && npm run typecheck --workspace=@pixcard/database && npm run typecheck --workspace=@pixcard/api && npm run typecheck --workspace=@pixcard/web",
+    "test:unit": "npm run test --workspace=@pixcard/core",
+    "test:db": "npm run test --workspace=@pixcard/database",
+    "test:api": "npm run test --workspace=@pixcard/api",
+    "test": "npm run test:unit && npm run test:db && npm run test:api",
+    "db:migrate": "npm run migrate --workspace=@pixcard/database"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "@types/node": "^22.10.10"
+  }
+}

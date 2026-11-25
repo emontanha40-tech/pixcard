@@ -1,0 +1,20 @@
+FROM node:22-alpine
+
+WORKDIR /app
+
+COPY package.json tsconfig.base.json ./
+COPY packages/core/package.json packages/core/
+COPY packages/database/package.json packages/database/
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+
+RUN npm install --no-audit --no-fund
+
+COPY packages/core ./packages/core
+COPY apps/web ./apps/web
+
+RUN npm run build --workspace=@pixcard/core && npm run build --workspace=@pixcard/web
+
+EXPOSE 3101
+
+CMD ["npm", "run", "start", "--workspace=@pixcard/web"]

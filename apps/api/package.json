@@ -1,0 +1,19 @@
+{
+  "name": "@pixcard/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/src/index.js",
+    "test": "npm run build && node --test dist/test/*.test.js"
+  },
+  "dependencies": {
+    "@pixcard/core": "0.1.0",
+    "@pixcard/database": "0.1.0",
+    "bullmq": "^5.34.8",
+    "fastify": "^5.2.1",
+    "ioredis": "^5.4.2"
+  }
+}

@@ -1,0 +1,97 @@
+name: pixcard
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pixcard}
+      POSTGRES_USER: ${POSTGRES_USER:-pixcard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pixcard_local_dev_only}
+    ports:
+      - "127.0.0.1:${PIXCARD_POSTGRES_PORT:-5435}:5432"
+    volumes:
+      - pixcard-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pixcard} -d ${POSTGRES_DB:-pixcard}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - pixcard-net
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${PIXCARD_REDIS_PORT:-6385}:6379"
+    volumes:
+      - pixcard-redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    networks:
+      - pixcard-net
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      ADAPTER_MODE: ${ADAPTER_MODE:-mock}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-pixcard}:${POSTGRES_PASSWORD:-pixcard_local_dev_only}@postgres:5432/${POSTGRES_DB:-pixcard}
+      REDIS_URL: redis://redis:6379
+      API_PORT: 3100
+      API_HOST: 0.0.0.0
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "127.0.0.1:${PIXCARD_API_PORT:-3100}:3100"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3100/health | grep -q '\"status\":\"ok\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pixcard-net
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3101
+      HOSTNAME: 0.0.0.0
+      API_INTERNAL_URL: http://api:3100
+      NEXT_PUBLIC_API_URL: http://localhost:${PIXCARD_API_PORT:-3100}
+    ports:
+      - "127.0.0.1:${PIXCARD_WEB_PORT:-3101}:3101"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3101/ >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - pixcard-net
+
+volumes:
+  pixcard-pgdata:
+  pixcard-redisdata:
+
+networks:
+  pixcard-net:
+    driver: bridge

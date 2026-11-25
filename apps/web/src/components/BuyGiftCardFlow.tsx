@@ -9,6 +9,7 @@ import {
   GIFT_NET_PRESETS_CENTS,
   type GiftCardThemeId,
 } from '@pixcard/core/browser';
+import { buildChurchMessage, CHURCH_DEPARTMENTS, CHURCH_ROLES } from '../lib/church-options';
 
 export interface HomeWalletSummary {
   custodyCents: number;
@@ -81,6 +82,9 @@ export function BuyGiftCardFlow({
   const [hideValues, setHideValues] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState<0 | 1 | 2 | 3>(0);
+  const [churchMode, setChurchMode] = useState(false);
+  const [churchDeptId, setChurchDeptId] = useState('escola_sabatina');
+  const [churchRoleId, setChurchRoleId] = useState('prof_es_adultos');
 
   const [netAmountCents, setNetAmountCents] = useState<number>(GIFT_NET_PRESETS_CENTS[0]);
   const [customReais, setCustomReais] = useState<string>('');
@@ -102,9 +106,18 @@ export function BuyGiftCardFlow({
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    const igrejasParam = searchParams.get('igrejas');
     const temaParam = searchParams.get('tema');
     const novoParam = searchParams.get('novo');
+    if (igrejasParam === '1') {
+      setChurchMode(true);
+      setThemeId('bencao');
+      setPersonalMessage(buildChurchMessage('escola_sabatina', 'prof_es_adultos'));
+      setWizardStep(1);
+      return;
+    }
     if (temaParam && GIFT_CARD_THEMES.some((t) => t.id === temaParam)) {
+      setChurchMode(false);
       setThemeId(temaParam as GiftCardThemeId);
     }
     if (novoParam === '1') {
@@ -444,18 +457,103 @@ export function BuyGiftCardFlow({
                 />
               </div>
 
+              {churchMode && (
+                <div
+                  style={{
+                    display: 'grid',
+                    gap: 10,
+                    padding: 12,
+                    borderRadius: 14,
+                    background: '#f3f6f5',
+                    border: '1px solid #d5e2dd',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: 13.5, color: '#0b2e2a' }}>Igrejas — Líderes e convidados</strong>
+                    <span
+                      style={{
+                        fontSize: 9.5,
+                        fontWeight: 800,
+                        letterSpacing: 0.4,
+                        textTransform: 'uppercase',
+                        padding: '2px 7px',
+                        borderRadius: 999,
+                        background: '#059669',
+                        color: '#ffffff',
+                      }}
+                    >
+                      Novo
+                    </span>
+                  </div>
+                  <div>
+                    <label className="clean-label">Departamento / Área</label>
+                    <select
+                      className="clean-input"
+                      value={churchDeptId}
+                      onChange={(e) => {
+                        const d = e.target.value;
+                        setChurchDeptId(d);
+                        setPersonalMessage(buildChurchMessage(d, churchRoleId));
+                      }}
+                    >
+                      {CHURCH_DEPARTMENTS.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="clean-label">Cargo / Função</label>
+                    <select
+                      className="clean-input"
+                      value={churchRoleId}
+                      onChange={(e) => {
+                        const r = e.target.value;
+                        setChurchRoleId(r);
+                        setPersonalMessage(buildChurchMessage(churchDeptId, r));
+                      }}
+                    >
+                      <optgroup label="Escola Sabatina (Professores e Direção)">
+                        {CHURCH_ROLES.filter((r) => r.group === 'escola_sabatina').map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Líderes e Oficiais">
+                        {CHURCH_ROLES.filter((r) => r.group === 'lideres').map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Convidados e Pregadores">
+                        {CHURCH_ROLES.filter((r) => r.group === 'convidados').map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="clean-label">Escolha o tema</label>
-                <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
                   {GIFT_CARD_THEMES.map((theme) => {
-                    const active = theme.id === themeId;
+                    const active = theme.id === themeId && !churchMode;
                     return (
                       <button
                         key={theme.id}
                         type="button"
-                        onClick={() => setThemeId(theme.id)}
+                        onClick={() => {
+                          setChurchMode(false);
+                          setThemeId(theme.id);
+                        }}
                         style={{
-                          flex: '0 0 112px',
                           padding: 10,
                           borderRadius: 14,
                           background: theme.gradient,
@@ -470,6 +568,41 @@ export function BuyGiftCardFlow({
                       </button>
                     );
                   })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChurchMode(true);
+                      setThemeId('bencao');
+                      setPersonalMessage(buildChurchMessage(churchDeptId, churchRoleId));
+                    }}
+                    style={{
+                      padding: 10,
+                      borderRadius: 14,
+                      background: 'linear-gradient(135deg, #1b3b36 0%, #0f5c4d 100%)',
+                      color: '#fff',
+                      border: churchMode ? '2.5px solid #0b2e2a' : '2px solid transparent',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                      <span style={{ fontSize: 10, opacity: 0.9 }}>Igrejas</span>
+                      <span
+                        style={{
+                          fontSize: 8.5,
+                          fontWeight: 800,
+                          textTransform: 'uppercase',
+                          padding: '1.5px 6px',
+                          borderRadius: 999,
+                          background: '#ffffff',
+                          color: '#0b2e2a',
+                        }}
+                      >
+                        Novo
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 4 }}>Líderes e convidados</div>
+                  </button>
                 </div>
               </div>
 
@@ -721,24 +854,24 @@ export function BuyGiftCardFlow({
         ))}
       </div>
 
-      {/* Horizontal Gift Card Themes Strip */}
+      {/* Fixed 2-Column Gift Card Themes Grid (zero horizontal movement) */}
       <div className="section-header">
         <h2 className="section-title">Temas de presente</h2>
         <Link href="/lotes" style={{ fontSize: 13, fontWeight: 700, color: '#059669', textDecoration: 'none' }}>
           Ver todos
         </Link>
       </div>
-      <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
         {GIFT_CARD_THEMES.map((theme) => (
           <button
             key={theme.id}
             type="button"
             onClick={() => {
+              setChurchMode(false);
               setThemeId(theme.id);
               setWizardStep(1);
             }}
             style={{
-              flex: '0 0 142px',
               padding: 14,
               borderRadius: 18,
               background: theme.gradient,
@@ -747,13 +880,66 @@ export function BuyGiftCardFlow({
               textAlign: 'left',
               cursor: 'pointer',
               boxShadow: '0 6px 16px rgba(11, 46, 42, 0.1)',
+              minHeight: 96,
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
             }}
           >
             <div style={{ fontSize: 10.5, opacity: 0.9 }}>{theme.badge}</div>
-            <div style={{ fontSize: 14, fontWeight: 800, marginTop: 14 }}>{theme.name}</div>
-            <div style={{ fontSize: 11.5, opacity: 0.88, marginTop: 3 }}>Enviar →</div>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 800 }}>{theme.name}</div>
+              <div style={{ fontSize: 11.5, opacity: 0.88, marginTop: 2 }}>Enviar →</div>
+            </div>
           </button>
         ))}
+
+        {/* Seção Igrejas — Líderes e convidados com selo pequeno "Novo" */}
+        <button
+          type="button"
+          onClick={() => {
+            setChurchMode(true);
+            setThemeId('bencao');
+            setPersonalMessage(buildChurchMessage(churchDeptId, churchRoleId));
+            setWizardStep(1);
+          }}
+          style={{
+            padding: 14,
+            borderRadius: 18,
+            background: 'linear-gradient(135deg, #1b3b36 0%, #0f5c4d 100%)',
+            color: '#ffffff',
+            border: 'none',
+            textAlign: 'left',
+            cursor: 'pointer',
+            boxShadow: '0 6px 16px rgba(11, 46, 42, 0.12)',
+            minHeight: 96,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <span style={{ fontSize: 10.5, opacity: 0.92 }}>Seção especial</span>
+            <span
+              style={{
+                fontSize: 8.5,
+                fontWeight: 800,
+                letterSpacing: 0.4,
+                textTransform: 'uppercase',
+                padding: '2px 6px',
+                borderRadius: 999,
+                background: '#ffffff',
+                color: '#0b2e2a',
+              }}
+            >
+              Novo
+            </span>
+          </div>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 800 }}>Igrejas</div>
+            <div style={{ fontSize: 11.5, opacity: 0.9, marginTop: 2 }}>Líderes e convidados</div>
+          </div>
+        </button>
       </div>
 
       {/* Original 2-Column Clean KPI Grid */}

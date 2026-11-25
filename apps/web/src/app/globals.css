@@ -27,6 +27,11 @@ html,
 body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-y;
   background: var(--bg);
   color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
@@ -34,10 +39,12 @@ body {
 }
 
 .app-shell {
+  width: 100%;
   max-width: 500px;
   margin: 0 auto;
   min-height: 100vh;
   padding: 20px 16px 112px;
+  overflow-x: hidden;
 }
 
 .topbar {
@@ -114,11 +121,6 @@ body {
   justify-content: center;
   cursor: pointer;
   box-shadow: 0 1px 4px rgba(11, 46, 42, 0.04);
-  transition: transform 0.14s ease, border-color 0.15s ease;
-}
-
-.icon-circle-btn:active {
-  transform: scale(0.94);
 }
 
 /* Signature PixCard Emerald Hero Card */
@@ -241,15 +243,10 @@ body {
   cursor: pointer;
   width: 100%;
   text-align: left;
-  transition: transform 0.13s ease, border-color 0.15s ease;
 }
 
 .action-tile:hover {
   border-color: var(--border-strong);
-}
-
-.action-tile:active {
-  transform: scale(0.985);
 }
 
 .summary-list {
@@ -306,15 +303,10 @@ body {
   font-size: 15.5px;
   font-weight: 750;
   cursor: pointer;
-  transition: opacity 0.15s ease, transform 0.12s ease;
 }
 
 .btn-primary:hover {
   opacity: 0.94;
-}
-
-.btn-primary:active {
-  transform: scale(0.985);
 }
 
 .btn-primary:disabled {
@@ -406,12 +398,12 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(16px);
+  background: #ffffff;
   border-top: 1px solid var(--border);
   padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-  z-index: 40;
+  z-index: 50;
   box-shadow: var(--shadow-nav);
+  transform: translate3d(0, 0, 0);
 }
 
 .bottom-dock-inner {

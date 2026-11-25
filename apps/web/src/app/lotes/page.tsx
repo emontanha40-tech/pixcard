@@ -136,6 +136,50 @@ export default function PresentesAndBatchesPage() {
 
       {tab === 'temas' ? (
         <div style={{ display: 'grid', gap: 11 }}>
+          <Link href="/?igrejas=1" className="action-tile" style={{ padding: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
+              <div
+                style={{
+                  width: 56,
+                  height: 38,
+                  borderRadius: 11,
+                  background: 'linear-gradient(135deg, #1b3b36 0%, #0f5c4d 100%)',
+                  flexShrink: 0,
+                  display: 'flex',
+                  alignItems: 'flex-end',
+                  padding: '4px 7px',
+                  color: '#fff',
+                  fontSize: 9.5,
+                  fontWeight: 800,
+                }}
+              >
+                PIX
+              </div>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <span style={{ fontSize: 15.5, fontWeight: 750 }}>Igrejas</span>
+                  <span
+                    style={{
+                      fontSize: 8.5,
+                      fontWeight: 800,
+                      textTransform: 'uppercase',
+                      padding: '2px 6px',
+                      borderRadius: 999,
+                      background: '#e6f7f1',
+                      color: '#065f46',
+                    }}
+                  >
+                    Novo
+                  </span>
+                </div>
+                <div style={{ fontSize: 12.5, color: '#6c827d', marginTop: 2 }}>Líderes e convidados</div>
+              </div>
+            </div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f1f1d" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </Link>
+
           {GIFT_CARD_THEMES.map((theme) => (
             <Link key={theme.id} href={`/?tema=${theme.id}&novo=1`} className="action-tile" style={{ padding: 14 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>

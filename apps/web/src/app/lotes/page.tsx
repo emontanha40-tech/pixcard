@@ -29,8 +29,8 @@ function maskPhoneInput(raw: string): string {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
-export default function ShopAndBatchesPage() {
-  const [tab, setTab] = useState<'shop' | 'lotes'>('shop');
+export default function PresentesAndBatchesPage() {
+  const [tab, setTab] = useState<'temas' | 'lotes'>('temas');
   const [organizationType, setOrganizationType] = useState<'COMPANY' | 'CHURCH'>('COMPANY');
   const [buyerName, setBuyerName] = useState('');
   const [buyerCpf, setBuyerCpf] = useState('');
@@ -120,204 +120,174 @@ export default function ShopAndBatchesPage() {
 
   return (
     <main>
-      <h1 className="brand-greeting">Shop</h1>
+      <h1 className="page-title">Presentes &amp; Lotes</h1>
+      <p style={{ margin: '6px 0 16px', fontSize: 14, color: '#6c827d' }}>
+        Envie um cartão individual ou dispare vários presentes em um único Pix.
+      </p>
 
-      <div className="swile-seg" style={{ margin: '18px 0 18px' }}>
-        <button
-          type="button"
-          className="swile-seg-btn"
-          data-active={tab === 'shop'}
-          onClick={() => setTab('shop')}
-        >
-          Cartões-Presente
+      <div className="seg-control" style={{ marginBottom: 18 }}>
+        <button type="button" className="seg-btn" data-active={tab === 'temas'} onClick={() => setTab('temas')}>
+          Cartões Temáticos
         </button>
-        <button
-          type="button"
-          className="swile-seg-btn"
-          data-active={tab === 'lotes'}
-          onClick={() => setTab('lotes')}
-        >
+        <button type="button" className="seg-btn" data-active={tab === 'lotes'} onClick={() => setTab('lotes')}>
           Empresas &amp; Igrejas
         </button>
       </div>
 
-      {tab === 'shop' ? (
-        <div style={{ display: 'grid', gap: 12 }}>
-          <p style={{ margin: '0 0 4px', fontSize: 14, color: '#6b7280' }}>
-            Escolha uma ocasião e envie um PixCard personalizado em segundos.
-          </p>
+      {tab === 'temas' ? (
+        <div style={{ display: 'grid', gap: 11 }}>
           {GIFT_CARD_THEMES.map((theme) => (
-            <Link
-              key={theme.id}
-              href={`/?tema=${theme.id}&novo=1`}
-              className="action-tile"
-              style={{ padding: 14 }}
-            >
-              <div className="wallet-row-left">
+            <Link key={theme.id} href={`/?tema=${theme.id}&novo=1`} className="action-tile" style={{ padding: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
                 <div
                   style={{
-                    width: 54,
+                    width: 56,
                     height: 38,
                     borderRadius: 11,
                     background: theme.gradient,
                     flexShrink: 0,
                     display: 'flex',
                     alignItems: 'flex-end',
-                    justifyContent: 'flex-start',
-                    padding: '4px 6px',
+                    padding: '4px 7px',
                     color: '#fff',
-                    fontSize: 9,
+                    fontSize: 9.5,
                     fontWeight: 800,
-                    boxShadow: '0 4px 10px rgba(18,20,24,0.12)',
                   }}
                 >
                   PIX
                 </div>
                 <div>
-                  <div style={{ fontSize: 15.5, fontWeight: 700 }}>{theme.name}</div>
-                  <div style={{ fontSize: 12.5, color: '#6b7280', marginTop: 2 }}>{theme.tagline}</div>
+                  <div style={{ fontSize: 15.5, fontWeight: 750 }}>{theme.name}</div>
+                  <div style={{ fontSize: 12.5, color: '#6c827d', marginTop: 2 }}>{theme.tagline}</div>
                 </div>
               </div>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#121418" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f1f1d" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
                 <path d="m9 18 6-6-6-6" />
               </svg>
             </Link>
           ))}
         </div>
       ) : (
-        <form onSubmit={handleCreateBatch} className="wallet-card">
-          <div className="wallet-card-header">
-            <span>Envio em Lote CSV</span>
-            <span className="wallet-card-meta">Pix único</span>
+        <form onSubmit={handleCreateBatch} className="surface-card" style={{ display: 'grid', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <button
+              type="button"
+              className="pill-choice"
+              data-active={organizationType === 'COMPANY'}
+              onClick={() => setOrganizationType('COMPANY')}
+            >
+              Empresa
+            </button>
+            <button
+              type="button"
+              className="pill-choice"
+              data-active={organizationType === 'CHURCH'}
+              onClick={() => setOrganizationType('CHURCH')}
+            >
+              Igreja
+            </button>
           </div>
 
-          <div className="wallet-card-body" style={{ padding: 18, gap: 14 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              <button
-                type="button"
-                className="pill-choice"
-                data-active={organizationType === 'COMPANY'}
-                onClick={() => setOrganizationType('COMPANY')}
-              >
-                Empresa
-              </button>
-              <button
-                type="button"
-                className="pill-choice"
-                data-active={organizationType === 'CHURCH'}
-                onClick={() => setOrganizationType('CHURCH')}
-              >
-                Igreja
-              </button>
-            </div>
+          <div>
+            <label className="clean-label">Responsável pelo envio</label>
+            <input
+              required
+              placeholder="Nome completo"
+              value={buyerName}
+              onChange={(e) => setBuyerName(e.target.value)}
+              className="clean-input"
+            />
+          </div>
 
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
-              <label className="clean-label">Responsável pelo envio</label>
+              <label className="clean-label">CPF</label>
               <input
                 required
-                placeholder="Nome completo"
-                value={buyerName}
-                onChange={(e) => setBuyerName(e.target.value)}
+                inputMode="numeric"
+                placeholder="000.000.000-00"
+                value={buyerCpf}
+                onChange={(e) => setBuyerCpf(maskCpfInput(e.target.value))}
                 className="clean-input"
               />
             </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div>
-                <label className="clean-label">CPF</label>
-                <input
-                  required
-                  inputMode="numeric"
-                  placeholder="000.000.000-00"
-                  value={buyerCpf}
-                  onChange={(e) => setBuyerCpf(maskCpfInput(e.target.value))}
-                  className="clean-input"
-                />
-              </div>
-              <div>
-                <label className="clean-label">WhatsApp</label>
-                <input
-                  required
-                  inputMode="tel"
-                  placeholder="(11) 99999-8888"
-                  value={buyerWhatsapp}
-                  onChange={(e) => setBuyerWhatsapp(maskPhoneInput(e.target.value))}
-                  className="clean-input"
-                />
-              </div>
-            </div>
-
             <div>
-              <label className="clean-label">Lista CSV (nome;cpf;whatsapp;valor_reais;tema;mensagem)</label>
-              <textarea
-                rows={5}
-                value={csvContent}
-                onChange={(e) => setCsvContent(e.target.value)}
+              <label className="clean-label">WhatsApp</label>
+              <input
+                required
+                inputMode="tel"
+                placeholder="(11) 99999-8888"
+                value={buyerWhatsapp}
+                onChange={(e) => setBuyerWhatsapp(maskPhoneInput(e.target.value))}
                 className="clean-input"
-                style={{ fontFamily: 'ui-monospace, SFMono-Regular, monospace', fontSize: 12.5 }}
               />
             </div>
-
-            {error && <div className="error-box">{error}</div>}
-
-            <div style={{ display: 'grid', gap: 8 }}>
-              <button type="button" disabled={loading} onClick={handleDryRun} className="btn-secondary">
-                Validar lista antes
-              </button>
-              <button type="submit" disabled={loading} className="btn-primary">
-                {loading ? 'Processando...' : 'Gerar Pix consolidado'}
-              </button>
-            </div>
-
-            {dryRun && (
-              <div className="wallet-group">
-                <div className="wallet-row" style={{ padding: '12px 14px', cursor: 'default' }}>
-                  <span className="row-label" style={{ fontSize: 14 }}>Linhas válidas</span>
-                  <span className="row-value" style={{ fontSize: 14.5, color: '#059669' }}>
-                    {dryRun.validCount} ok {dryRun.invalidCount > 0 ? `• ${dryRun.invalidCount} erro(s)` : ''}
-                  </span>
-                </div>
-                <div className="wallet-row" style={{ padding: '12px 14px', cursor: 'default' }}>
-                  <span className="row-label" style={{ fontSize: 14 }}>Total Pix consolidado</span>
-                  <span className="row-value" style={{ fontSize: 15 }}>
-                    {formatBrl(dryRun.consolidatedPricing.totalGrossCents)}
-                  </span>
-                </div>
-                {dryRun.invalidRows.length > 0 && (
-                  <div style={{ padding: '10px 14px', fontSize: 12.5, color: '#be123c', background: '#fff1f2' }}>
-                    {dryRun.invalidRows.map((r) => (
-                      <div key={r.lineNumber}>Linha {r.lineNumber}: {r.errors.join(', ')}</div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {createdOrder && (
-              <div className="wallet-group" style={{ borderColor: '#a7f3d0' }}>
-                <div className="wallet-row" style={{ background: '#ecfdf5', cursor: 'default' }}>
-                  <div>
-                    <div className="row-label" style={{ fontWeight: 700, color: '#065f46' }}>
-                      Lote criado ({createdOrder.giftCardCount} cartões)
-                    </div>
-                    <div className="row-sublabel" style={{ color: '#047857' }}>
-                      {createdOrder.status === 'PAID' ? 'Pago e liberado para envio' : 'Aguardando pagamento do Pix'}
-                    </div>
-                  </div>
-                  <span className="row-value" style={{ color: '#065f46' }}>
-                    {formatBrl(createdOrder.pricing.totalGrossCents)}
-                  </span>
-                </div>
-                {createdOrder.status === 'PENDING_PAYMENT' && (
-                  <div style={{ padding: 12 }}>
-                    <button type="button" onClick={handleSimulateConsolidatedPayment} className="btn-emerald">
-                      Simular pagamento do lote
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
+
+          <div>
+            <label className="clean-label">Lista CSV (nome;cpf;whatsapp;valor_reais;tema;mensagem)</label>
+            <textarea
+              rows={5}
+              value={csvContent}
+              onChange={(e) => setCsvContent(e.target.value)}
+              className="clean-input"
+              style={{ fontFamily: 'ui-monospace, SFMono-Regular, monospace', fontSize: 12.5 }}
+            />
+          </div>
+
+          {error && <div className="error-box">{error}</div>}
+
+          <div style={{ display: 'grid', gap: 8 }}>
+            <button type="button" disabled={loading} onClick={handleDryRun} className="btn-secondary">
+              Validar lista antes
+            </button>
+            <button type="submit" disabled={loading} className="btn-primary">
+              {loading ? 'Processando...' : 'Gerar Pix consolidado'}
+            </button>
+          </div>
+
+          {dryRun && (
+            <div className="summary-list">
+              <div className="summary-row" style={{ padding: '12px 14px' }}>
+                <span style={{ fontSize: 14, color: '#425955' }}>Linhas válidas</span>
+                <strong style={{ color: '#059669' }}>
+                  {dryRun.validCount} ok {dryRun.invalidCount > 0 ? `• ${dryRun.invalidCount} erro(s)` : ''}
+                </strong>
+              </div>
+              <div className="summary-row" style={{ padding: '12px 14px' }}>
+                <span style={{ fontSize: 14, color: '#425955' }}>Total Pix consolidado</span>
+                <strong>{formatBrl(dryRun.consolidatedPricing.totalGrossCents)}</strong>
+              </div>
+              {dryRun.invalidRows.length > 0 && (
+                <div style={{ padding: '10px 14px', fontSize: 12.5, color: '#be123c', background: '#fff1f2' }}>
+                  {dryRun.invalidRows.map((r) => (
+                    <div key={r.lineNumber}>Linha {r.lineNumber}: {r.errors.join(', ')}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {createdOrder && (
+            <div className="summary-list" style={{ borderColor: '#a7f3d0' }}>
+              <div className="summary-row" style={{ background: '#e6f7f1' }}>
+                <div>
+                  <div style={{ fontWeight: 750, color: '#065f46' }}>Lote criado ({createdOrder.giftCardCount} cartões)</div>
+                  <div style={{ fontSize: 12.5, color: '#047857', marginTop: 2 }}>
+                    {createdOrder.status === 'PAID' ? 'Pago e liberado para envio' : 'Aguardando pagamento do Pix'}
+                  </div>
+                </div>
+                <strong style={{ color: '#065f46' }}>{formatBrl(createdOrder.pricing.totalGrossCents)}</strong>
+              </div>
+              {createdOrder.status === 'PENDING_PAYMENT' && (
+                <div style={{ padding: 12 }}>
+                  <button type="button" onClick={handleSimulateConsolidatedPayment} className="btn-primary">
+                    Simular pagamento do lote
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </form>
       )}
     </main>

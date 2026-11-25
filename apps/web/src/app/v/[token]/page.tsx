@@ -13,8 +13,8 @@ export default async function UnboxingPage({ params }: { params: Promise<{ token
   if (!res.ok) {
     return (
       <main style={{ paddingTop: 48, textAlign: 'center' }}>
-        <h1 className="brand-greeting">PixCard</h1>
-        <p style={{ color: '#6b7280', marginTop: 18 }}>
+        <h1 className="page-title">PixCard</h1>
+        <p style={{ color: '#6c827d', marginTop: 14 }}>
           Cartão não encontrado. Verifique o link recebido no WhatsApp e tente novamente.
         </p>
       </main>

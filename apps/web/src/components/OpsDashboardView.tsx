@@ -63,28 +63,23 @@ export function OpsDashboardView({
 
   if (!data && requiresAuth) {
     return (
-      <form onSubmit={handleUnlock} className="wallet-card">
-        <div className="wallet-card-header">
-          <span>Acesso restrito</span>
-          <span className="wallet-card-meta">Operação</span>
-        </div>
-        <div className="wallet-card-body" style={{ padding: 18, gap: 12 }}>
-          <p style={{ margin: 0, fontSize: 14, color: '#4b5563' }}>
-            Digite o token operacional para abrir o painel contábil.
-          </p>
-          <input
-            type="password"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="Token operacional"
-            required
-            className="clean-input"
-          />
-          {authError && <div className="error-box">{authError}</div>}
-          <button type="submit" disabled={loading} className="btn-primary">
-            {loading ? 'Validando...' : 'Desbloquear painel'}
-          </button>
-        </div>
+      <form onSubmit={handleUnlock} className="surface-card" style={{ display: 'grid', gap: 12 }}>
+        <strong style={{ fontSize: 16 }}>Acesso operacional protegido</strong>
+        <p style={{ margin: 0, fontSize: 13.5, color: '#425955' }}>
+          Informe o token operacional configurado no servidor para abrir a conciliação.
+        </p>
+        <input
+          type="password"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          placeholder="Token operacional"
+          required
+          className="clean-input"
+        />
+        {authError && <div className="error-box">{authError}</div>}
+        <button type="submit" disabled={loading} className="btn-primary">
+          {loading ? 'Validando...' : 'Desbloquear gestão'}
+        </button>
       </form>
     );
   }
@@ -95,8 +90,16 @@ export function OpsDashboardView({
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
-      <div className="section-header" style={{ marginTop: 14, marginBottom: 0 }}>
-        <h2 className="section-title">Conciliação</h2>
+      <div className="section-header" style={{ marginTop: 10, marginBottom: 0 }}>
+        <span
+          className="badge-soft"
+          style={{
+            background: data.ledgerZeroSumVerified ? '#e6f7f1' : '#fff1f2',
+            color: data.ledgerZeroSumVerified ? '#065f46' : '#be123c',
+          }}
+        >
+          {data.ledgerZeroSumVerified ? 'Ledger balanceado ✓' : 'Atenção: divergência'}
+        </span>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" className="icon-circle-btn" aria-label="Atualizar" onClick={() => router.refresh()}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -118,101 +121,50 @@ export function OpsDashboardView({
         </div>
       </div>
 
-      {/* Ledger Balance Card */}
-      <section className="wallet-card">
-        <div className="wallet-card-header">
-          <span>Ledger Contábil</span>
-          <span className="wallet-card-meta">
-            {data.ledgerZeroSumVerified ? 'Balanceado ✓' : 'Divergência'}
-          </span>
+      <div className="kpi-grid">
+        <div className="kpi-tile">
+          <div className="kpi-label">Custódia de vales</div>
+          <div className="kpi-value">{money(data.trialBalance.accounts.LIABILITY_GIFT_CUSTODY?.netCents ?? 0)}</div>
         </div>
-        <div className="wallet-card-body">
-          <div className="wallet-group">
-            <div className="wallet-row">
-              <div className="wallet-row-left">
-                <span className="row-icon" style={{ background: '#ecfdf5', color: '#059669' }}>
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <rect x="2" y="5" width="20" height="14" rx="3" />
-                    <path d="M2 10h20" />
-                  </svg>
-                </span>
-                <span className="row-label">Custódia de vales</span>
-              </div>
-              <span className="row-value">{money(data.trialBalance.accounts.LIABILITY_GIFT_CUSTODY?.netCents ?? 0)}</span>
-            </div>
-
-            <div className="wallet-row">
-              <div className="wallet-row-left">
-                <span className="row-icon" style={{ background: '#111827', color: '#ffffff' }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 7v10" />
-                  </svg>
-                </span>
-                <span className="row-label">Receita de taxas</span>
-              </div>
-              <span className="row-value" style={{ color: '#059669' }}>
-                {money(data.trialBalance.accounts.REVENUE_PLATFORM_FEE?.netCents ?? 0)}
-              </span>
-            </div>
-
-            <div className="wallet-row">
-              <div className="wallet-row-left">
-                <span className="row-icon" style={{ background: '#f0f9ff', color: '#0284c7' }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                    <path d="M14 2v6h6" />
-                  </svg>
-                </span>
-                <div>
-                  <div className="row-label">NFS-e emitidas</div>
-                  <div className="row-sublabel">Base exclusiva sobre a taxa</div>
-                </div>
-              </div>
-              <span className="row-value">
-                {data.counts.nfseIssuedCount} ({money(data.counts.nfseTotalFeeCents)})
-              </span>
-            </div>
-
-            <div className="wallet-row">
-              <div className="wallet-row-left">
-                <span className="row-icon" style={{ background: '#fffbeb', color: '#d97706' }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
-                </span>
-                <span className="row-label">Bloqueios DICT CPF</span>
-              </div>
-              <span className="row-value">{data.counts.payoutsByStatus.BLOCKED_CPF_MISMATCH ?? 0}</span>
-            </div>
+        <div className="kpi-tile">
+          <div className="kpi-label">Receita de taxas</div>
+          <div className="kpi-value" style={{ color: '#059669' }}>
+            {money(data.trialBalance.accounts.REVENUE_PLATFORM_FEE?.netCents ?? 0)}
           </div>
         </div>
-      </section>
-
-      {/* Status Summary Card */}
-      <section className="wallet-card">
-        <div className="wallet-card-header">
-          <span>Movimentação</span>
-          <span className="wallet-card-meta">Lotes: {data.counts.batchUploadsCount}</span>
+        <div className="kpi-tile">
+          <div className="kpi-label">NFS-e emitidas</div>
+          <div className="kpi-value">{data.counts.nfseIssuedCount}</div>
         </div>
-        <div className="wallet-card-body">
-          <div className="wallet-group">
-            {Object.entries(data.counts.giftCardsByStatus).length === 0 ? (
-              <div className="wallet-row">
-                <span className="row-label" style={{ color: '#6b7280' }}>Nenhum cartão emitido ainda</span>
-                <span className="row-value">0</span>
-              </div>
-            ) : (
-              Object.entries(data.counts.giftCardsByStatus).map(([k, v]) => (
-                <div key={k} className="wallet-row">
-                  <span className="row-label">Cartões • {k}</span>
-                  <span className="row-value">{v}</span>
-                </div>
-              ))
-            )}
+        <div className="kpi-tile">
+          <div className="kpi-label">Bloqueios DICT CPF</div>
+          <div className="kpi-value" style={{ color: '#b45309' }}>
+            {data.counts.payoutsByStatus.BLOCKED_CPF_MISMATCH ?? 0}
           </div>
         </div>
-      </section>
+      </div>
+
+      <div className="surface-card" style={{ display: 'grid', gap: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <strong style={{ fontSize: 15.5 }}>Status dos cartões</strong>
+          <span style={{ fontSize: 12.5, color: '#6c827d' }}>Lotes CSV: {data.counts.batchUploadsCount}</span>
+        </div>
+        <div className="summary-list">
+          {Object.entries(data.counts.giftCardsByStatus).length === 0 ? (
+            <div className="summary-row">
+              <span style={{ color: '#6c827d', fontSize: 14 }}>Nenhum cartão emitido ainda</span>
+              <strong>0</strong>
+            </div>
+          ) : (
+            Object.entries(data.counts.giftCardsByStatus).map(([k, v]) => (
+              <div key={k} className="summary-row">
+                <span style={{ fontSize: 14, color: '#425955' }}>{k}</span>
+                <strong>{v}</strong>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
     </div>
   );
 }

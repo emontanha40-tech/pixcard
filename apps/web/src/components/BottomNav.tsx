@@ -13,47 +13,47 @@ export function BottomNav() {
   const items = [
     {
       href: '/',
-      label: 'Tela inicial',
+      label: 'Início',
       active: pathname === '/',
       icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 10.5 12 3l9 7.5" />
           <path d="M5 9.8V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.8" />
-          <path d="M9.5 21v-6a2.5 2.5 0 0 1 5 0v6" />
         </svg>
       ),
     },
     {
       href: '/lotes',
-      label: 'Shop',
+      label: 'Presentes',
       active: pathname.startsWith('/lotes'),
       icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M6 8h12l1 12H5L6 8Z" />
-          <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 12v10H4V12" />
+          <path d="M2 7h20v5H2z" />
+          <path d="M12 22V7" />
+          <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z" />
+          <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" />
         </svg>
       ),
     },
     {
       href: '/painel',
-      label: 'Mais opções',
+      label: 'Gestão',
       active: pathname.startsWith('/painel'),
       icon: (
-        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="4" y="4" width="6.5" height="6.5" rx="1.7" />
-          <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.7" />
-          <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.7" />
-          <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.7" />
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 3v18h18" />
+          <path d="m7 14 4-4 3 3 5-6" />
         </svg>
       ),
     },
   ];
 
   return (
-    <div className="bottom-nav-wrap">
-      <nav className="bottom-nav" aria-label="Navegação principal">
+    <div className="bottom-dock">
+      <nav className="bottom-dock-inner" aria-label="Navegação principal">
         {items.map((item) => (
-          <Link key={item.href} href={item.href} className="bottom-nav-item" data-active={item.active}>
+          <Link key={item.href} href={item.href} className="bottom-dock-item" data-active={item.active}>
             {item.icon}
             <span>{item.label}</span>
           </Link>

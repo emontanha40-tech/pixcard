@@ -20,9 +20,9 @@ export default async function OpsDashboardPage() {
 
   return (
     <main>
-      <h1 className="brand-greeting">Painel &amp; Ledger</h1>
-      <p style={{ color: '#6b7280', fontSize: 14, margin: '12px 0 8px', lineHeight: 1.5 }}>
-        Conciliação em tempo real, notas fiscais sobre a taxa e auditoria de segurança.
+      <h1 className="page-title">Gestão &amp; Conciliação</h1>
+      <p style={{ color: '#6c827d', fontSize: 14, margin: '6px 0 12px', lineHeight: 1.5 }}>
+        Acompanhe o livro contábil, notas fiscais sobre a taxa e bloqueios de segurança.
       </p>
       <OpsDashboardView initialData={data} requiresAuth={requiresAuth} />
     </main>

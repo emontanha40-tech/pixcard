@@ -114,7 +114,7 @@ export function UnboxingRedeemFlow({ token, initialCard }: { token: string; init
           textAlign: 'center',
           background: initialCard.theme.gradient,
           color: '#ffffff',
-          boxShadow: '0 18px 40px rgba(17, 24, 39, 0.18)',
+          boxShadow: '0 18px 40px rgba(11, 46, 42, 0.18)',
           marginTop: 24,
         }}
       >
@@ -133,11 +133,10 @@ export function UnboxingRedeemFlow({ token, initialCard }: { token: string; init
             borderRadius: 999,
             border: 'none',
             background: '#ffffff',
-            color: '#111827',
+            color: '#092522',
             fontSize: 15.5,
             fontWeight: 800,
             cursor: 'pointer',
-            boxShadow: '0 8px 20px rgba(0,0,0,0.16)',
           }}
         >
           Abrir meu presente
@@ -154,7 +153,7 @@ export function UnboxingRedeemFlow({ token, initialCard }: { token: string; init
           padding: 24,
           background: initialCard.theme.gradient,
           color: '#ffffff',
-          boxShadow: '0 14px 30px rgba(17, 24, 39, 0.16)',
+          boxShadow: '0 14px 30px rgba(11, 46, 42, 0.16)',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -171,101 +170,101 @@ export function UnboxingRedeemFlow({ token, initialCard }: { token: string; init
         </p>
       </div>
 
-      <section className="wallet-card">
-        <div className="wallet-card-header">
-          <span>{step === 'DONE' ? 'Resgate concluído' : step === 'IDENTITY' ? 'Passo 1 de 2 • Identidade' : 'Passo 2 de 2 • Receber Pix'}</span>
-          <span className="wallet-card-meta">Trava CPF</span>
+      <section className="surface-card" style={{ display: 'grid', gap: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <strong style={{ fontSize: 16 }}>
+            {step === 'DONE' ? 'Resgate concluído' : step === 'IDENTITY' ? 'Passo 1 de 2 • Identidade' : 'Passo 2 de 2 • Receber Pix'}
+          </strong>
+          <span className="badge-soft" style={{ background: '#e6f7f1', color: '#065f46' }}>Trava CPF</span>
         </div>
 
-        <div className="wallet-card-body" style={{ padding: 18, gap: 14 }}>
-          {step === 'DONE' ? (
-            <div style={{ display: 'grid', gap: 8 }}>
-              <div style={{ fontSize: 18, fontWeight: 800, color: '#059669' }}>Pix enviado com sucesso!</div>
-              <p style={{ margin: 0, fontSize: 14.5, color: '#4b5563', lineHeight: 1.5 }}>
-                O valor líquido de <strong style={{ color: '#111827' }}>{formatBrl(receipt?.netAmountCents ?? initialCard.netAmountCents)}</strong>{' '}
-                foi transferido para sua chave Pix validada no seu CPF.
-              </p>
-              {receipt?.endToEndId && (
-                <div style={{ fontSize: 12.5, color: '#6b7280', background: '#f7f8fa', padding: '8px 12px', borderRadius: 10 }}>
-                  Comprovante: {receipt.endToEndId}
-                </div>
-              )}
-            </div>
-          ) : !initialCard.isRedeemable ? (
+        {step === 'DONE' ? (
+          <div style={{ display: 'grid', gap: 8 }}>
+            <div style={{ fontSize: 18, fontWeight: 800, color: '#059669' }}>Pix enviado com sucesso!</div>
+            <p style={{ margin: 0, fontSize: 14.5, color: '#425955', lineHeight: 1.5 }}>
+              O valor líquido de <strong style={{ color: '#0f1f1d' }}>{formatBrl(receipt?.netAmountCents ?? initialCard.netAmountCents)}</strong>{' '}
+              foi transferido para sua chave Pix validada no seu CPF.
+            </p>
+            {receipt?.endToEndId && (
+              <div style={{ fontSize: 12.5, color: '#6c827d', background: '#f3f6f5', padding: '8px 12px', borderRadius: 10 }}>
+                Comprovante: {receipt.endToEndId}
+              </div>
+            )}
+          </div>
+        ) : !initialCard.isRedeemable ? (
+          <div>
+            <strong style={{ color: '#b45309' }}>Cartão indisponível para resgate</strong>
+            <p style={{ margin: '6px 0 0', fontSize: 14, color: '#6c827d' }}>Status atual: {initialCard.status}</p>
+          </div>
+        ) : step === 'IDENTITY' ? (
+          <form onSubmit={handleRequestOtp} style={{ display: 'grid', gap: 12 }}>
+            <p style={{ margin: 0, fontSize: 13.5, color: '#425955', lineHeight: 1.45 }}>
+              Enviaremos um código de 6 dígitos para o seu WhatsApp ({initialCard.whatsappMasked}).
+            </p>
             <div>
-              <strong style={{ color: '#b45309' }}>Cartão indisponível para resgate</strong>
-              <p style={{ margin: '6px 0 0', fontSize: 14, color: '#6b7280' }}>Status atual: {initialCard.status}</p>
+              <label className="clean-label">Seu nome completo</label>
+              <input
+                required
+                placeholder="Digite seu nome"
+                value={recipientName}
+                onChange={(e) => setRecipientName(e.target.value)}
+                className="clean-input"
+              />
             </div>
-          ) : step === 'IDENTITY' ? (
-            <form onSubmit={handleRequestOtp} style={{ display: 'grid', gap: 12 }}>
-              <p style={{ margin: 0, fontSize: 13.5, color: '#4b5563', lineHeight: 1.45 }}>
-                Enviaremos um código de 6 dígitos para o seu WhatsApp ({initialCard.whatsappMasked}).
-              </p>
-              <div>
-                <label className="clean-label">Seu nome completo</label>
-                <input
-                  required
-                  placeholder="Digite seu nome"
-                  value={recipientName}
-                  onChange={(e) => setRecipientName(e.target.value)}
-                  className="clean-input"
-                />
+            <div>
+              <label className="clean-label">Seu CPF</label>
+              <input
+                required
+                inputMode="numeric"
+                placeholder="000.000.000-00"
+                value={recipientCpf}
+                onChange={(e) => setRecipientCpf(maskCpfInput(e.target.value))}
+                className="clean-input"
+              />
+            </div>
+            {error && <div className="error-box">{error}</div>}
+            <button type="submit" disabled={loading} className="btn-primary">
+              {loading ? 'Enviando código...' : 'Receber código no WhatsApp'}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleRedeem} style={{ display: 'grid', gap: 12 }}>
+            <p style={{ margin: 0, fontSize: 13.5, color: '#425955', lineHeight: 1.45 }}>
+              Informe o código recebido e uma chave Pix registrada no seu CPF.
+            </p>
+            {mockOtpHint && (
+              <div style={{ padding: '10px 12px', borderRadius: 12, background: '#e6f7f1', color: '#065f46', fontSize: 13.5 }}>
+                Modo Demo — Código enviado: <strong>{mockOtpHint}</strong>
               </div>
-              <div>
-                <label className="clean-label">Seu CPF</label>
-                <input
-                  required
-                  inputMode="numeric"
-                  placeholder="000.000.000-00"
-                  value={recipientCpf}
-                  onChange={(e) => setRecipientCpf(maskCpfInput(e.target.value))}
-                  className="clean-input"
-                />
-              </div>
-              {error && <div className="error-box">{error}</div>}
-              <button type="submit" disabled={loading} className="btn-primary">
-                {loading ? 'Enviando código...' : 'Receber código no WhatsApp'}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleRedeem} style={{ display: 'grid', gap: 12 }}>
-              <p style={{ margin: 0, fontSize: 13.5, color: '#4b5563', lineHeight: 1.45 }}>
-                Informe o código recebido e uma chave Pix registrada no seu CPF.
-              </p>
-              {mockOtpHint && (
-                <div style={{ padding: '10px 12px', borderRadius: 12, background: '#f0f9ff', color: '#0369a1', fontSize: 13.5 }}>
-                  Modo Demo — Código enviado: <strong>{mockOtpHint}</strong>
-                </div>
-              )}
-              <div>
-                <label className="clean-label">Código de 6 dígitos</label>
-                <input
-                  required
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="000000"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  className="clean-input"
-                />
-              </div>
-              <div>
-                <label className="clean-label">Sua chave Pix</label>
-                <input
-                  required
-                  placeholder="CPF, e-mail, telefone ou chave aleatória"
-                  value={pixKey}
-                  onChange={(e) => setPixKey(e.target.value)}
-                  className="clean-input"
-                />
-              </div>
-              {error && <div className="error-box">{error}</div>}
-              <button type="submit" disabled={loading} className="btn-emerald">
-                {loading ? 'Validando e enviando Pix...' : `Resgatar ${formatBrl(initialCard.netAmountCents)} via Pix`}
-              </button>
-            </form>
-          )}
-        </div>
+            )}
+            <div>
+              <label className="clean-label">Código de 6 dígitos</label>
+              <input
+                required
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="000000"
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="clean-input"
+              />
+            </div>
+            <div>
+              <label className="clean-label">Sua chave Pix</label>
+              <input
+                required
+                placeholder="CPF, e-mail, telefone ou chave aleatória"
+                value={pixKey}
+                onChange={(e) => setPixKey(e.target.value)}
+                className="clean-input"
+              />
+            </div>
+            {error && <div className="error-box">{error}</div>}
+            <button type="submit" disabled={loading} className="btn-primary">
+              {loading ? 'Validando e enviando Pix...' : `Resgatar ${formatBrl(initialCard.netAmountCents)} via Pix`}
+            </button>
+          </form>
+        )}
       </section>
     </div>
   );

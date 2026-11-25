@@ -24,7 +24,7 @@ Versão atual: **v1.0 FINALIZADA, VALIDADA NO DOCKER E PRONTA PARA PRODUÇÃO** 
   - Rate-limit real em Redis no disparo de OTP (`429 RATE_LIMITED`).
   - Agendador recorrente automático (de hora em hora via BullMQ) para varredura de expiração de 30 dias e estorno automático.
 - **Deploy HTTPS de Teste, UI Fintech Clean & Documentação:**
-  - Layout completo redesenhado no padrão mobile-first claro e minimalista (inspirado na referência enviada): saudação com traço degradê, cartões brancos com cabeçalho grafite estilo carteira, olho para ocultar/mostrar valores, atalhos em pílula, barra inferior flutuante (`Tela inicial`, `Lotes`, `Mais opções`), fluxo de compra guiado em 3 passos com máscaras automáticas de CPF/WhatsApp e unboxing limpo.
+  - Layout completo com **identidade visual própria do PixCard** (claro, prático e moderno, sem clonagem de marcas terceiras): paleta Verde Esmeralda Pix + Petróleo Profundo + Branco Pérola, marca geométrica própria, hero de custódia com ações em 1 toque, carrossel horizontal de temas, KPIs em grade 2x2, dock inferior próprio (`Início`, `Presentes`, `Gestão`), fluxo de envio em 3 passos com máscaras CPF/WhatsApp e unboxing limpo.
   - `README.md`, `.env.example` e `docs/PRODUCTION_ADAPTERS.md` completos.
   - PixCard Web exposto em HTTPS público via Tailscale Funnel (`https://connect-projetos.tail9dcf54.ts.net:10000/`).
 

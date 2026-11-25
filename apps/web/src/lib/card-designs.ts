@@ -507,3 +507,40 @@ export function getSectionTitle(section: SectionKey): string {
       return 'Campanha & Bênção';
   }
 }
+
+export interface CustomColorSwatch {
+  id: string;
+  label: string;
+  hex: string;
+}
+
+export const CUSTOM_CARD_COLORS: readonly CustomColorSwatch[] = [
+  { id: 'petroleo', label: 'Petróleo', hex: '#0b2e2a' },
+  { id: 'esmeralda', label: 'Esmeralda', hex: '#065f46' },
+  { id: 'marinho', label: 'Marinho', hex: '#1e3a5f' },
+  { id: 'grafite', label: 'Grafite', hex: '#1f242b' },
+  { id: 'vinho', label: 'Vinho', hex: '#4c1d30' },
+  { id: 'bronze', label: 'Bronze', hex: '#5c3a21' },
+  { id: 'indigo', label: 'Índigo', hex: '#312e81' },
+  { id: 'carvao', label: 'Carvão', hex: '#27272a' },
+] as const;
+
+export function encodeCustomArtworkId(hex: string, title: string, badge: string): string {
+  const safeHex = /^#[0-9a-fA-F]{6}$/.test(hex.trim()) ? hex.trim() : '#0b2e2a';
+  const safeTitle = title.replace(/\|/g, ' ').trim().slice(0, 48) || 'Meu PixCard';
+  const safeBadge = badge.replace(/\|/g, ' ').trim().slice(0, 24) || 'Personalizado';
+  return `custom:${safeHex}|${safeTitle}|${safeBadge}`;
+}
+
+export function parseCustomArtworkId(artworkId: string | null | undefined): {
+  background: string;
+  title: string;
+  badge: string;
+} | null {
+  if (!artworkId || !artworkId.startsWith('custom:')) return null;
+  const parts = artworkId.slice('custom:'.length).split('|');
+  const hex = parts[0] && /^#[0-9a-fA-F]{6}$/.test(parts[0]) ? parts[0] : '#0b2e2a';
+  const title = parts[1]?.trim() || 'PixCard Personalizado';
+  const badge = parts[2]?.trim() || 'Personalizado';
+  return { background: hex, title, badge };
+}

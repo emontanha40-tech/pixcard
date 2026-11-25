@@ -11,6 +11,8 @@ import {
 } from '@pixcard/core/browser';
 import {
   CHURCH_AUDIENCE_OPTIONS,
+  CUSTOM_CARD_COLORS,
+  encodeCustomArtworkId,
   getArtworksForSection,
   getSectionTitle,
   type ChurchAudienceTab,
@@ -125,6 +127,12 @@ export function BuyGiftCardFlow({
   const [activeSection, setActiveSection] = useState<SectionKey>('aniversario');
   const [selectedArtworkId, setSelectedArtworkId] = useState<string>('aniv_classico');
 
+  // "Personalize o seu" custom card designer state
+  const [customDesignMode, setCustomDesignMode] = useState(false);
+  const [customCardColor, setCustomCardColor] = useState('#0b2e2a');
+  const [customCardTitle, setCustomCardTitle] = useState('Meu PixCard');
+  const [customCardBadge, setCustomCardBadge] = useState('Exclusivo');
+
   // Smart Church Filter (3 tabs + specific quick chips — zero generic dropdowns)
   const [churchTab, setChurchTab] = useState<ChurchAudienceTab>('escola_sabatina');
   const [selectedChurchOptionId, setSelectedChurchOptionId] = useState<string>('es_adultos');
@@ -160,6 +168,9 @@ export function BuyGiftCardFlow({
     const artworks = getArtworksForSection(section);
     setActiveSection(section);
     setSelectedArtworkId(artworks[0]!.id);
+    setCustomDesignMode(false);
+    setCustomCardTitle(getSectionTitle(section).split('—')[0]!.trim());
+    setCustomCardBadge('Exclusivo');
     if (presetCents) {
       setCustomReais('');
       setNetAmountCents(presetCents);
@@ -196,10 +207,19 @@ export function BuyGiftCardFlow({
 
   const sectionArtworks = useMemo(() => getArtworksForSection(activeSection), [activeSection]);
 
-  const selectedArtwork: CustomCardArtwork = useMemo(
-    () => sectionArtworks.find((a) => a.id === selectedArtworkId) ?? sectionArtworks[0]!,
-    [sectionArtworks, selectedArtworkId],
-  );
+  const selectedArtwork: CustomCardArtwork = useMemo(() => {
+    const base = sectionArtworks.find((a) => a.id === selectedArtworkId) ?? sectionArtworks[0]!;
+    if (!customDesignMode) return base;
+    return {
+      ...base,
+      id: encodeCustomArtworkId(customCardColor, customCardTitle, customCardBadge),
+      title: customCardTitle.trim() || 'Meu PixCard',
+      subtitle: 'Criado por você',
+      badge: customCardBadge.trim() || 'Personalizado',
+      background: customCardColor,
+      accent: '#e2e8f0',
+    };
+  }, [sectionArtworks, selectedArtworkId, customDesignMode, customCardColor, customCardTitle, customCardBadge]);
 
   const selectedChurchOption = useMemo(() => {
     if (activeSection !== 'igrejas') return null;
@@ -740,17 +760,20 @@ export function BuyGiftCardFlow({
                 </div>
               )}
 
-              {/* Section-Specific Personalized Gift Cards (replaces generic category repeat!) */}
+              {/* Section-Specific Personalized Gift Cards + "Personalize o seu" */}
               <div>
                 <label className="clean-label">Escolha o cartão personalizado</label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 9 }}>
                   {sectionArtworks.map((art) => {
-                    const active = art.id === selectedArtwork.id;
+                    const active = !customDesignMode && art.id === selectedArtwork.id;
                     return (
                       <button
                         key={art.id}
                         type="button"
-                        onClick={() => setSelectedArtworkId(art.id)}
+                        onClick={() => {
+                          setCustomDesignMode(false);
+                          setSelectedArtworkId(art.id);
+                        }}
                         style={{
                           padding: 12,
                           borderRadius: 15,
@@ -778,6 +801,124 @@ export function BuyGiftCardFlow({
                     );
                   })}
                 </div>
+
+                {/* "+ Personalize o seu" Option */}
+                <button
+                  type="button"
+                  onClick={() => setCustomDesignMode((v) => !v)}
+                  style={{
+                    marginTop: 10,
+                    width: '100%',
+                    padding: '13px 14px',
+                    borderRadius: 15,
+                    border: customDesignMode ? '2px solid #059669' : '1.5px dashed #9fb8b0',
+                    background: customDesignMode ? '#e6f7f1' : '#f8faf9',
+                    color: '#0b2e2a',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 800 }}>
+                      + Personalize o seu {customDesignMode ? '✓' : ''}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#4b665f', marginTop: 2 }}>
+                      Escolha cor de fundo, título próprio, selo e sua foto ou logo
+                    </div>
+                  </div>
+                  <span style={{ fontSize: 16, fontWeight: 800, color: '#059669' }}>{customDesignMode ? '−' : '+'}</span>
+                </button>
+
+                {customDesignMode && (
+                  <div
+                    style={{
+                      marginTop: 10,
+                      padding: 13,
+                      borderRadius: 15,
+                      background: '#f3f6f5',
+                      border: '1px solid #d5e2dd',
+                      display: 'grid',
+                      gap: 11,
+                    }}
+                  >
+                    <div>
+                      <label className="clean-label">Cor do seu cartão</label>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 7 }}>
+                        {CUSTOM_CARD_COLORS.map((swatch) => {
+                          const active = customCardColor.toLowerCase() === swatch.hex.toLowerCase();
+                          return (
+                            <button
+                              key={swatch.id}
+                              type="button"
+                              onClick={() => setCustomCardColor(swatch.hex)}
+                              style={{
+                                padding: '8px 4px',
+                                borderRadius: 10,
+                                background: swatch.hex,
+                                color: '#ffffff',
+                                border: active ? '2.5px solid #059669' : '1px solid rgba(0,0,0,0.12)',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                boxShadow: active ? '0 0 0 2px #d1fae5' : 'none',
+                              }}
+                            >
+                              {swatch.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
+                      <div>
+                        <label className="clean-label">Título do cartão</label>
+                        <input
+                          maxLength={48}
+                          placeholder="Ex.: Parabéns!"
+                          value={customCardTitle}
+                          onChange={(e) => setCustomCardTitle(e.target.value)}
+                          className="clean-input"
+                          style={{ fontSize: 14 }}
+                        />
+                      </div>
+                      <div>
+                        <label className="clean-label">Selo (canto superior)</label>
+                        <input
+                          maxLength={24}
+                          placeholder="Ex.: Exclusivo"
+                          value={customCardBadge}
+                          onChange={(e) => setCustomCardBadge(e.target.value)}
+                          className="clean-input"
+                          style={{ fontSize: 14 }}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <label style={{ fontSize: 12, color: '#425955', fontWeight: 600 }}>
+                        Ou escolher outra cor livre:
+                      </label>
+                      <input
+                        type="color"
+                        value={customCardColor}
+                        onChange={(e) => setCustomCardColor(e.target.value)}
+                        style={{
+                          width: 42,
+                          height: 30,
+                          border: '1px solid #cdd9d4',
+                          borderRadius: 8,
+                          background: '#ffffff',
+                          cursor: 'pointer',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Optional Photo or Institutional Logo + Caption */}

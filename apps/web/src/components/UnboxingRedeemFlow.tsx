@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { CUSTOM_CARD_ARTWORKS } from '../lib/card-designs';
+import { CUSTOM_CARD_ARTWORKS, parseCustomArtworkId } from '../lib/card-designs';
 
 interface UnboxingCardData {
   id: string;
@@ -60,14 +60,16 @@ export function UnboxingRedeemFlow({ token, initialCard }: { token: string; init
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<{ endToEndId: string; netAmountCents: number } | null>(null);
 
+  const parsedCustom = useMemo(() => parseCustomArtworkId(initialCard.artworkId), [initialCard.artworkId]);
+
   const customArtwork = useMemo(
-    () => (initialCard.artworkId ? CUSTOM_CARD_ARTWORKS.find((a) => a.id === initialCard.artworkId) ?? null : null),
-    [initialCard.artworkId],
+    () => (initialCard.artworkId && !parsedCustom ? CUSTOM_CARD_ARTWORKS.find((a) => a.id === initialCard.artworkId) ?? null : null),
+    [initialCard.artworkId, parsedCustom],
   );
 
-  const cardBackground = customArtwork?.background ?? initialCard.theme.gradient;
-  const cardBadge = customArtwork?.badge ?? initialCard.theme.badge;
-  const cardTitle = customArtwork?.title ?? initialCard.theme.name;
+  const cardBackground = parsedCustom?.background ?? customArtwork?.background ?? initialCard.theme.gradient;
+  const cardBadge = parsedCustom?.badge ?? customArtwork?.badge ?? initialCard.theme.badge;
+  const cardTitle = parsedCustom?.title ?? customArtwork?.title ?? initialCard.theme.name;
 
   async function handleRequestOtp(e: React.FormEvent) {
     e.preventDefault();

@@ -126,7 +126,7 @@ export async function registerOrderRoutes(
       const recipientWhatsapp = normalizeBrazilianWhatsapp(String(body.recipient.whatsapp ?? ''));
 
       const personalMessage = body.personalMessage ? String(body.personalMessage).trim().slice(0, 240) : null;
-      const artworkId = body.artworkId ? String(body.artworkId).trim().slice(0, 64) : null;
+      const artworkId = body.artworkId ? String(body.artworkId).trim().slice(0, 160) : null;
       const mediaCaption = body.mediaCaption ? String(body.mediaCaption).trim().slice(0, 120) : null;
 
       let mediaDataUrl: string | null = null;

@@ -2,19 +2,12 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { IASD_DEPARTMENTS, IASD_ROLES } from '@pixcard/core/browser';
+import { GIFT_CARD_THEMES } from '@pixcard/core/browser';
 
-const IASD_SAMPLE_CSV = [
+const SAMPLE_CSV = [
   'nome;cpf;whatsapp;valor_reais;tema;mensagem',
-  'Maria Oliveira;52998224725;(11) 98765-4321;150,00;bencao;Destaque Escola Sabatina - Professora de Adultos. Obrigado pela dedicacao!',
-  'Carlos Santos;11144477735;(21) 99988-7766;150,00;bencao;Premiacao de Lideranca - Diretor de Desbravadores. Deus abencoe seu ministerio!',
-  'Ana Souza;52998224725;(11) 97777-2222;100,00;bencao;Homenagem do Departamento - Lider do Ministerio da Mulher.',
-].join('\n');
-
-const COMPANY_SAMPLE_CSV = [
-  'nome;cpf;whatsapp;valor_reais;tema;mensagem',
-  'Maria Oliveira;52998224725;(11) 98765-4321;200,00;metas;Premiacao por meta atingida no mes!',
-  'Carlos Santos;11144477735;(21) 99988-7766;150,00;metas;Reconhecimento pelo excelente resultado!',
+  'Maria Oliveira;52998224725;(11) 98765-4321;100,00;metas;Parabens pelo resultado!',
+  'Carlos Santos;11144477735;(21) 99988-7766;150,00;bencao;Gratidao por caminhar conosco!',
 ].join('\n');
 
 function formatBrl(cents: number): string {
@@ -36,14 +29,13 @@ function maskPhoneInput(raw: string): string {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
-export default function IgrejaAndBatchesPage() {
-  const [tab, setTab] = useState<'iasd' | 'lotes'>('iasd');
-  const [selectedCategory, setSelectedCategory] = useState<string>('todos');
-  const [organizationType, setOrganizationType] = useState<'CHURCH' | 'COMPANY'>('CHURCH');
+export default function PresentesAndBatchesPage() {
+  const [tab, setTab] = useState<'temas' | 'lotes'>('temas');
+  const [organizationType, setOrganizationType] = useState<'COMPANY' | 'CHURCH'>('COMPANY');
   const [buyerName, setBuyerName] = useState('');
   const [buyerCpf, setBuyerCpf] = useState('');
   const [buyerWhatsapp, setBuyerWhatsapp] = useState('');
-  const [csvContent, setCsvContent] = useState(IASD_SAMPLE_CSV);
+  const [csvContent, setCsvContent] = useState(SAMPLE_CSV);
   const [dryRun, setDryRun] = useState<{
     validCount: number;
     invalidCount: number;
@@ -59,11 +51,6 @@ export default function IgrejaAndBatchesPage() {
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  const filteredDepartments =
-    selectedCategory === 'todos'
-      ? IASD_DEPARTMENTS
-      : IASD_DEPARTMENTS.filter((d) => d.category === selectedCategory);
 
   async function handleDryRun() {
     setError(null);
@@ -98,7 +85,7 @@ export default function IgrejaAndBatchesPage() {
         },
         body: JSON.stringify({
           organizationType,
-          fileName: organizationType === 'CHURCH' ? 'lote-iasd.csv' : 'lote-empresa.csv',
+          fileName: 'lote-web.csv',
           csvContent,
           buyer: { name: buyerName, cpf: buyerCpf, whatsapp: buyerWhatsapp },
         }),
@@ -133,99 +120,52 @@ export default function IgrejaAndBatchesPage() {
 
   return (
     <main>
-      <h1 className="page-title">Igreja Adventista &amp; Lotes</h1>
-      <p style={{ margin: '6px 0 16px', fontSize: 13.5, color: '#71717a', lineHeight: 1.45 }}>
-        Premie líderes de departamentos, professores da Escola Sabatina ou envie lotes em um único Pix.
+      <h1 className="page-title">Presentes &amp; Lotes</h1>
+      <p style={{ margin: '6px 0 16px', fontSize: 14, color: '#6c827d' }}>
+        Envie um cartão individual ou dispare vários presentes em um único Pix.
       </p>
 
-      <div className="seg-control" style={{ marginBottom: 16 }}>
-        <button type="button" className="seg-btn" data-active={tab === 'iasd'} onClick={() => setTab('iasd')}>
-          Departamentos IASD
+      <div className="seg-control" style={{ marginBottom: 18 }}>
+        <button type="button" className="seg-btn" data-active={tab === 'temas'} onClick={() => setTab('temas')}>
+          Cartões Temáticos
         </button>
         <button type="button" className="seg-btn" data-active={tab === 'lotes'} onClick={() => setTab('lotes')}>
-          Envio em Lote (CSV)
+          Empresas &amp; Igrejas
         </button>
       </div>
 
-      {tab === 'iasd' ? (
-        <div style={{ display: 'grid', gap: 14 }}>
-          {/* Highlight: Sabbath School Teachers Awards */}
-          <section className="surface-card" style={{ display: 'grid', gap: 10 }}>
-            <div style={{ fontSize: 14.5, fontWeight: 700 }}>Professores da Escola Sabatina</div>
-            <div style={{ fontSize: 12.5, color: '#71717a' }}>
-              Selecione a classe para premiar o professor diretamente via PixCard:
-            </div>
-            <div style={{ display: 'grid', gap: 8 }}>
-              {IASD_ROLES.filter((r) => r.group === 'escola_sabatina').map((role) => (
-                <Link
-                  key={role.id}
-                  href={`/?modo=iasd&depto=escola_sabatina&cargo=${role.id}`}
-                  className="action-tile"
-                  style={{ padding: '12px 13px' }}
+      {tab === 'temas' ? (
+        <div style={{ display: 'grid', gap: 11 }}>
+          {GIFT_CARD_THEMES.map((theme) => (
+            <Link key={theme.id} href={`/?tema=${theme.id}&novo=1`} className="action-tile" style={{ padding: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
+                <div
+                  style={{
+                    width: 56,
+                    height: 38,
+                    borderRadius: 11,
+                    background: theme.gradient,
+                    flexShrink: 0,
+                    display: 'flex',
+                    alignItems: 'flex-end',
+                    padding: '4px 7px',
+                    color: '#fff',
+                    fontSize: 9.5,
+                    fontWeight: 800,
+                  }}
                 >
-                  <span style={{ fontSize: 13.5, fontWeight: 600 }}>{role.name}</span>
-                  <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1b3b2f' }}>Premiar →</span>
-                </Link>
-              ))}
-            </div>
-          </section>
-
-          {/* All 22 IASD Departments */}
-          <section className="surface-card" style={{ display: 'grid', gap: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 14.5, fontWeight: 700 }}>Departamentos e Oficiais ({filteredDepartments.length})</span>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
-              {[
-                { id: 'todos', label: 'Todos' },
-                { id: 'lideranca', label: 'Oficiais' },
-                { id: 'ensino', label: 'Ensino' },
-                { id: 'ministerios', label: 'Ministérios' },
-                { id: 'jovens_clubes', label: 'Clubes/JA' },
-                { id: 'servico', label: 'Serviço' },
-              ].map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  className="pill-choice"
-                  data-active={selectedCategory === cat.id}
-                  style={{ padding: '8px 4px', fontSize: 12 }}
-                  onClick={() => setSelectedCategory(cat.id)}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="summary-list">
-              {filteredDepartments.map((dept) => {
-                const defaultRole =
-                  dept.id === 'ancionato'
-                    ? 'anciao'
-                    : dept.id === 'diaconato'
-                      ? 'diacono_diaconisa'
-                      : dept.id === 'secretaria_tesouraria'
-                        ? 'tesoureiro'
-                        : dept.id === 'escola_sabatina'
-                          ? 'diretor_es'
-                          : 'lider_depto';
-                return (
-                  <Link
-                    key={dept.id}
-                    href={`/?modo=iasd&depto=${dept.id}&cargo=${defaultRole}`}
-                    className="summary-row"
-                    style={{ textDecoration: 'none', color: '#18181b' }}
-                  >
-                    <span style={{ fontSize: 14, fontWeight: 600 }}>{dept.name}</span>
-                    <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1b3b2f', whiteSpace: 'nowrap' }}>
-                      Premiar →
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
+                  PIX
+                </div>
+                <div>
+                  <div style={{ fontSize: 15.5, fontWeight: 750 }}>{theme.name}</div>
+                  <div style={{ fontSize: 12.5, color: '#6c827d', marginTop: 2 }}>{theme.tagline}</div>
+                </div>
+              </div>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0f1f1d" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </Link>
+          ))}
         </div>
       ) : (
         <form onSubmit={handleCreateBatch} className="surface-card" style={{ display: 'grid', gap: 14 }}>
@@ -233,29 +173,23 @@ export default function IgrejaAndBatchesPage() {
             <button
               type="button"
               className="pill-choice"
-              data-active={organizationType === 'CHURCH'}
-              onClick={() => {
-                setOrganizationType('CHURCH');
-                setCsvContent(IASD_SAMPLE_CSV);
-              }}
+              data-active={organizationType === 'COMPANY'}
+              onClick={() => setOrganizationType('COMPANY')}
             >
-              Igreja (IASD)
+              Empresa
             </button>
             <button
               type="button"
               className="pill-choice"
-              data-active={organizationType === 'COMPANY'}
-              onClick={() => {
-                setOrganizationType('COMPANY');
-                setCsvContent(COMPANY_SAMPLE_CSV);
-              }}
+              data-active={organizationType === 'CHURCH'}
+              onClick={() => setOrganizationType('CHURCH')}
             >
-              Empresa
+              Igreja
             </button>
           </div>
 
           <div>
-            <label className="clean-label">Responsável pelo envio (Pastor / Tesoureiro / Gestor)</label>
+            <label className="clean-label">Responsável pelo envio</label>
             <input
               required
               placeholder="Nome completo"
@@ -297,7 +231,7 @@ export default function IgrejaAndBatchesPage() {
               value={csvContent}
               onChange={(e) => setCsvContent(e.target.value)}
               className="clean-input"
-              style={{ fontFamily: 'ui-monospace, SFMono-Regular, monospace', fontSize: 12 }}
+              style={{ fontFamily: 'ui-monospace, SFMono-Regular, monospace', fontSize: 12.5 }}
             />
           </div>
 
@@ -315,17 +249,17 @@ export default function IgrejaAndBatchesPage() {
           {dryRun && (
             <div className="summary-list">
               <div className="summary-row" style={{ padding: '12px 14px' }}>
-                <span style={{ fontSize: 14, color: '#3f3f46' }}>Linhas válidas</span>
-                <strong style={{ color: '#1b3b2f' }}>
+                <span style={{ fontSize: 14, color: '#425955' }}>Linhas válidas</span>
+                <strong style={{ color: '#059669' }}>
                   {dryRun.validCount} ok {dryRun.invalidCount > 0 ? `• ${dryRun.invalidCount} erro(s)` : ''}
                 </strong>
               </div>
               <div className="summary-row" style={{ padding: '12px 14px' }}>
-                <span style={{ fontSize: 14, color: '#3f3f46' }}>Total Pix consolidado</span>
+                <span style={{ fontSize: 14, color: '#425955' }}>Total Pix consolidado</span>
                 <strong>{formatBrl(dryRun.consolidatedPricing.totalGrossCents)}</strong>
               </div>
               {dryRun.invalidRows.length > 0 && (
-                <div style={{ padding: '10px 14px', fontSize: 12.5, color: '#991b1b', background: '#fef2f2' }}>
+                <div style={{ padding: '10px 14px', fontSize: 12.5, color: '#be123c', background: '#fff1f2' }}>
                   {dryRun.invalidRows.map((r) => (
                     <div key={r.lineNumber}>Linha {r.lineNumber}: {r.errors.join(', ')}</div>
                   ))}
@@ -335,19 +269,19 @@ export default function IgrejaAndBatchesPage() {
           )}
 
           {createdOrder && (
-            <div className="summary-list">
-              <div className="summary-row" style={{ background: '#eef3f0' }}>
+            <div className="summary-list" style={{ borderColor: '#a7f3d0' }}>
+              <div className="summary-row" style={{ background: '#e6f7f1' }}>
                 <div>
-                  <div style={{ fontWeight: 700, color: '#1b3b2f' }}>Lote criado ({createdOrder.giftCardCount} cartões)</div>
-                  <div style={{ fontSize: 12.5, color: '#3f3f46', marginTop: 2 }}>
+                  <div style={{ fontWeight: 750, color: '#065f46' }}>Lote criado ({createdOrder.giftCardCount} cartões)</div>
+                  <div style={{ fontSize: 12.5, color: '#047857', marginTop: 2 }}>
                     {createdOrder.status === 'PAID' ? 'Pago e liberado para envio' : 'Aguardando pagamento do Pix'}
                   </div>
                 </div>
-                <strong style={{ color: '#1b3b2f' }}>{formatBrl(createdOrder.pricing.totalGrossCents)}</strong>
+                <strong style={{ color: '#065f46' }}>{formatBrl(createdOrder.pricing.totalGrossCents)}</strong>
               </div>
               {createdOrder.status === 'PENDING_PAYMENT' && (
                 <div style={{ padding: 12 }}>
-                  <button type="button" onClick={handleSimulateConsolidatedPayment} className="btn-accent">
+                  <button type="button" onClick={handleSimulateConsolidatedPayment} className="btn-primary">
                     Simular pagamento do lote
                   </button>
                 </div>

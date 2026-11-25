@@ -2,7 +2,6 @@ export interface GiftCardTheme {
   id: 'aniversario' | 'celebracao' | 'gratidao' | 'metas' | 'bencao';
   name: string;
   tagline: string;
-  /** Solid, matte closed color — no glossy/AI gradients */
   gradient: string;
   accentColor: string;
   badge: string;
@@ -12,42 +11,42 @@ export const GIFT_CARD_THEMES: readonly GiftCardTheme[] = [
   {
     id: 'aniversario',
     name: 'Feliz Aniversário',
-    tagline: 'Um presente em dinheiro com carinho e simplicidade.',
-    gradient: '#1f242b',
-    accentColor: '#d4d4d8',
+    tagline: 'Um presente em dinheiro com carinho e celebração.',
+    gradient: 'linear-gradient(135deg, #0f766e 0%, #0ea5e9 100%)',
+    accentColor: '#5eead4',
     badge: 'Aniversário',
   },
   {
     id: 'celebracao',
     name: 'Datas Especiais',
-    tagline: 'Para comemorar conquistas e momentos marcantes.',
-    gradient: '#1d2d3d',
-    accentColor: '#cbd5e1',
+    tagline: 'Para comemorar conquistas e momentos inesquecíveis.',
+    gradient: 'linear-gradient(135deg, #4338ca 0%, #7c3aed 100%)',
+    accentColor: '#c4b5fd',
     badge: 'Celebração',
   },
   {
     id: 'gratidao',
     name: 'Gratidão',
-    tagline: 'Um gesto prático para reconhecer quem faz a diferença.',
-    gradient: '#1b342b',
-    accentColor: '#d1fae5',
-    badge: 'Reconhecimento',
+    tagline: 'Um gesto prático para agradecer quem faz a diferença.',
+    gradient: 'linear-gradient(135deg, #065f46 0%, #10b981 100%)',
+    accentColor: '#6ee7b7',
+    badge: 'Obrigado',
   },
   {
     id: 'metas',
     name: 'Premiação & Metas',
-    tagline: 'Reconhecimento direto para equipes, líderes e parceiros.',
-    gradient: '#27272a',
-    accentColor: '#e4e4e7',
-    badge: 'Premiação',
+    tagline: 'Reconhecimento imediato para equipes e parceiros.',
+    gradient: 'linear-gradient(135deg, #1e293b 0%, #0f172a 55%, #0284c7 100%)',
+    accentColor: '#38bdf8',
+    badge: 'Corporativo',
   },
   {
     id: 'bencao',
-    name: 'Igreja & Liderança',
-    tagline: 'Homenagem, apoio e premiação para departamentos e professores.',
-    gradient: '#3b2b20',
-    accentColor: '#f3e8d8',
-    badge: 'Igreja IASD',
+    name: 'Campanha & Bênção',
+    tagline: 'Apoio, cuidado e generosidade direto via Pix.',
+    gradient: 'linear-gradient(135deg, #92400e 0%, #d97706 100%)',
+    accentColor: '#fde68a',
+    badge: 'Comunidade',
   },
 ] as const;
 

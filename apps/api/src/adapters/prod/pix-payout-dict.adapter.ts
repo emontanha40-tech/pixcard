@@ -8,7 +8,7 @@ import {
 } from '@pixcard/core';
 import { centsToDecimalString, providerJsonRequest } from './http-client.js';
 
-export type PixPayoutProviderKind = 'asaas' | 'woovi' | 'generic_http';
+export type PixPayoutProviderKind = 'asaas' | 'woovi' | 'celcoin' | 'generic_http';
 
 export interface HttpPixPayoutDictConfig {
   provider: PixPayoutProviderKind;
@@ -78,6 +78,33 @@ export class HttpPixPayoutDictAdapter implements PixPayoutDictPort {
         holderName,
         bankName,
         ispb: data.ispb ?? null,
+      };
+    }
+
+    if (this.config.provider === 'celcoin') {
+      const data = await providerJsonRequest<{
+        key?: string;
+        owner?: { taxIdNumber?: string; name?: string };
+        account?: { participant?: string; participantName?: string };
+      }>({
+        providerName: 'CelcoinDictLookup',
+        url: `${this.baseUrl}/pix/v1/dict/v2/key`,
+        method: 'POST',
+        headers: this.authHeaders(),
+        body: { key: cleanedKey },
+        timeoutMs: this.config.timeoutMs,
+      });
+
+      const holderCpf = safeNormalizeCpf(data.owner?.taxIdNumber);
+      const holderName = (data.owner?.name ?? '').trim() || null;
+      const bankName = (data.account?.participantName ?? '').trim() || null;
+      return {
+        found: Boolean(holderCpf),
+        pixKey: cleanedKey,
+        holderCpf,
+        holderName,
+        bankName,
+        ispb: data.account?.participant ?? null,
       };
     }
 
@@ -170,6 +197,34 @@ export class HttpPixPayoutDictAdapter implements PixPayoutDictPort {
       };
     }
 
+    if (this.config.provider === 'celcoin') {
+      const data = await providerJsonRequest<{
+        transactionId?: string | number;
+        endToEndId?: string;
+        status?: string;
+      }>({
+        providerName: 'CelcoinPixPayout',
+        url: `${this.baseUrl}/pix/v1/payment`,
+        method: 'POST',
+        headers: this.authHeaders(input.idempotencyKey),
+        body: {
+          amount: Number(centsToDecimalString(netAmountCents)),
+          clientCode: input.idempotencyKey,
+          initiationType: 'DICT',
+          key: input.pixKey,
+          remittanceInformation: input.description.slice(0, 140),
+        },
+        timeoutMs: this.config.timeoutMs,
+      });
+
+      const id = data.transactionId ? String(data.transactionId) : input.idempotencyKey;
+      return {
+        providerPayoutId: id,
+        endToEndId: data.endToEndId ?? `E_PENDING_${id}`,
+        status: data.status === 'CONFIRMED' || data.status === 'SETTLED' ? 'SETTLED' : 'PROCESSING',
+      };
+    }
+
     const data = await providerJsonRequest<{
       providerPayoutId: string;
       endToEndId: string;
@@ -203,11 +258,14 @@ export class HttpPixPayoutDictAdapter implements PixPayoutDictPort {
         ? `${this.baseUrl}/v3/transfers/${encodeURIComponent(providerPayoutId)}`
         : this.config.provider === 'woovi'
           ? `${this.baseUrl}/api/v1/payment/${encodeURIComponent(providerPayoutId)}`
-          : `${this.baseUrl}/v1/pix/payouts/${encodeURIComponent(providerPayoutId)}`;
+          : this.config.provider === 'celcoin'
+            ? `${this.baseUrl}/pix/v1/payment/pi/status?transactionId=${encodeURIComponent(providerPayoutId)}`
+            : `${this.baseUrl}/v1/pix/payouts/${encodeURIComponent(providerPayoutId)}`;
 
     try {
       const data = await providerJsonRequest<{
         id?: string;
+        transactionId?: string | number;
         providerPayoutId?: string;
         endToEndId?: string;
         endToEndIdentifier?: string;
@@ -220,11 +278,15 @@ export class HttpPixPayoutDictAdapter implements PixPayoutDictPort {
         timeoutMs: this.config.timeoutMs,
       });
 
-      const id = data.providerPayoutId ?? data.id ?? providerPayoutId;
+      const id = String(data.providerPayoutId ?? data.transactionId ?? data.id ?? providerPayoutId);
+      const status =
+        data.status === 'DONE' || data.status === 'SETTLED' || data.status === 'CONFIRMED'
+          ? 'SETTLED'
+          : 'PROCESSING';
       return {
         providerPayoutId: id,
         endToEndId: data.endToEndId ?? data.endToEndIdentifier ?? `E_PENDING_${id}`,
-        status: data.status === 'DONE' || data.status === 'CONFIRMED' || data.status === 'SETTLED' ? 'SETTLED' : 'PROCESSING',
+        status,
       };
     } catch {
       return null;

@@ -26,13 +26,13 @@ export interface ExternalAdapters {
 
 function parsePixCashInProvider(raw: string | undefined): PixCashInProviderKind {
   const val = (raw ?? 'asaas').trim().toLowerCase();
-  if (val === 'asaas' || val === 'woovi' || val === 'generic_http') return val;
+  if (val === 'asaas' || val === 'woovi' || val === 'celcoin' || val === 'generic_http') return val;
   throw new Error(`Unsupported PIX_CASHIN_PROVIDER="${val}"`);
 }
 
 function parsePixPayoutProvider(raw: string | undefined): PixPayoutProviderKind {
   const val = (raw ?? 'asaas').trim().toLowerCase();
-  if (val === 'asaas' || val === 'woovi' || val === 'generic_http') return val;
+  if (val === 'asaas' || val === 'woovi' || val === 'celcoin' || val === 'generic_http') return val;
   throw new Error(`Unsupported PIX_PAYOUT_PROVIDER="${val}"`);
 }
 

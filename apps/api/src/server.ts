@@ -22,6 +22,7 @@ import { registerRedemptionRoutes } from './routes/redemption.routes.js';
 import { DictValidationService } from './services/dict-validation.service.js';
 import { OtpService } from './services/otp.service.js';
 import { RedisRateLimiter } from './services/rate-limit.service.js';
+import { RiskControlService } from './services/risk-control.service.js';
 import { createExpirationRefundWorker } from './workers/expiration-refund.worker.js';
 import { createNfseIssueWorker } from './workers/nfse.worker.js';
 import { createWhatsAppDispatchWorker } from './workers/whatsapp-dispatch.worker.js';
@@ -47,6 +48,7 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
   const otpService = new OtpService(queueRuntime.redis, adapters.whatsapp, queueRuntime.prefix);
   const rateLimiter = new RedisRateLimiter(queueRuntime.redis, queueRuntime.prefix);
   const dictValidationService = new DictValidationService(queueRuntime.redis, queueRuntime.prefix);
+  const riskControl = new RiskControlService(queueRuntime.redis, queueRuntime.prefix);
 
   const ownsPool = !options.pool;
   const ownsQueue = !options.queueRuntime;
@@ -168,9 +170,9 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
   });
 
   void app.register(async (instance) => {
-    await registerOrderRoutes(instance, { orderRepo, adapters, queueRuntime, rateLimiter, dictValidationService });
-    await registerRedemptionRoutes(instance, { redemptionRepo, otpService, rateLimiter, adapters, queueRuntime });
-    await registerBatchOpsRoutes(instance, { batchOpsRepo, fiscalRepo, adapters, dictValidationService });
+    await registerOrderRoutes(instance, { orderRepo, adapters, queueRuntime, rateLimiter, dictValidationService, riskControl });
+    await registerRedemptionRoutes(instance, { redemptionRepo, otpService, rateLimiter, adapters, queueRuntime, riskControl });
+    await registerBatchOpsRoutes(instance, { batchOpsRepo, fiscalRepo, adapters, dictValidationService, riskControl });
   });
 
   app.addHook('onClose', async () => {

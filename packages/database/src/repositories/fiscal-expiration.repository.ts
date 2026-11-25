@@ -287,6 +287,56 @@ export class FiscalExpirationRepository {
     }
   }
 
+  async claimGiftCardForManualCancelRefund(giftCardId: string): Promise<ExpiredGiftCardCandidate | null> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `SELECT g.id AS gift_card_id, g.order_id, g.net_amount_cents, g.status,
+                o.provider_tx_id, o.buyer_whatsapp, o.buyer_name
+         FROM gift_cards g
+         JOIN orders o ON o.id = g.order_id
+         WHERE g.id = $1
+           AND g.status IN ('AVAILABLE', 'PAID_SCHEDULED')
+           AND o.status IN ('PAID', 'PARTIALLY_REFUNDED')
+           AND o.provider_tx_id IS NOT NULL
+         FOR UPDATE OF g`,
+        [giftCardId],
+      );
+      const row = res.rows[0] as Record<string, unknown> | undefined;
+      if (!row) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+
+      const currentStatus = String(row.status) as GiftCardStatus;
+      assertGiftCardTransition(currentStatus, 'EXPIRED');
+      assertGiftCardTransition('EXPIRED', 'REFUNDING');
+
+      await client.query(
+        `UPDATE gift_cards
+         SET status = 'REFUNDING', version = version + 1, updated_at = NOW()
+         WHERE id = $1`,
+        [giftCardId],
+      );
+
+      await client.query('COMMIT');
+      return {
+        giftCardId: String(row.gift_card_id),
+        orderId: String(row.order_id),
+        netAmountCents: Number(row.net_amount_cents),
+        providerTxId: String(row.provider_tx_id),
+        buyerWhatsapp: String(row.buyer_whatsapp),
+        buyerName: String(row.buyer_name),
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   /**
    * Used strictly in deterministic tests/mock simulations to simulate 30 days elapsed.
    */

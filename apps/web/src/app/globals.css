@@ -47,6 +47,49 @@ body {
   overflow-x: hidden;
 }
 
+.store-shell {
+  width: 100%;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+.store-hero-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr;
+  gap: 32px;
+  align-items: center;
+}
+
+.store-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.store-three-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.store-four-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 860px) {
+  .store-hero-grid,
+  .store-cards-grid,
+  .store-three-grid,
+  .store-four-grid {
+    grid-template-columns: 1fr;
+  }
+  .store-nav-link {
+    display: none;
+  }
+}
+
 .topbar {
   display: flex;
   align-items: center;

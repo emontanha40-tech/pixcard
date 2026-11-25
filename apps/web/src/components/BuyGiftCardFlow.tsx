@@ -287,6 +287,7 @@ export function BuyGiftCardFlow({
   const [invoiceName, setInvoiceName] = useState<string>('');
   const [invoiceDocument, setInvoiceDocument] = useState<string>('');
   const [invoiceEmail, setInvoiceEmail] = useState<string>('');
+  const [lgpdAccepted, setLgpdAccepted] = useState<boolean>(true);
 
   const [submitting, setSubmitting] = useState(false);
   const [simulating, setSimulating] = useState(false);
@@ -1200,7 +1201,7 @@ export function BuyGiftCardFlow({
                 {/* 4. Value Picker (1-tap + custom amount) */}
                 <div>
                   <label className="clean-label">Valor do presente</label>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 7 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
                     {GIFT_NET_PRESETS_CENTS.map((preset) => {
                       const active = netAmountCents === preset && customReais === '';
                       return (
@@ -1209,7 +1210,7 @@ export function BuyGiftCardFlow({
                           type="button"
                           className="pill-choice"
                           data-active={active}
-                          style={{ padding: '9px 4px', fontSize: 13 }}
+                          style={{ padding: '9px 2px', fontSize: 12.5 }}
                           onClick={() => {
                             setCustomReais('');
                             setNetAmountCents(preset);
@@ -2311,9 +2312,22 @@ export function BuyGiftCardFlow({
                 </div>
               </div>
 
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: 9, fontSize: 12, color: '#425955', cursor: 'pointer', lineHeight: 1.4 }}>
+                <input
+                  type="checkbox"
+                  required
+                  checked={lgpdAccepted}
+                  onChange={(e) => setLgpdAccepted(e.target.checked)}
+                  style={{ width: 17, height: 17, marginTop: 1, accentColor: '#059669', flexShrink: 0 }}
+                />
+                <span>
+                  Concordo com os Termos de Uso do PixCard, trava de titularidade DICT no CPF e tratamento LGPD dos dados para envio do presente.
+                </span>
+              </label>
+
               {errorMessage && <div className="error-box">{errorMessage}</div>}
 
-              <button type="submit" disabled={submitting} className="btn-primary">
+              <button type="submit" disabled={submitting || !lgpdAccepted} className="btn-primary">
                 {submitting
                   ? 'Gerando Pix...'
                   : deliveryMode === 'batch'
@@ -2342,29 +2356,46 @@ export function BuyGiftCardFlow({
             <div className="brand-tag">Presentes digitais via Pix</div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setGuideOpen(true)}
-          aria-label="Como funciona e segurança"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '8px 12px',
-            borderRadius: 999,
-            border: '1px solid #d5e2dd',
-            background: '#ffffff',
-            color: '#0b2e2a',
-            fontSize: 12,
-            fontWeight: 700,
-            cursor: 'pointer',
-          }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2.2">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          </svg>
-          <span>Como funciona</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+          <Link
+            href="/loja"
+            style={{
+              padding: '8px 11px',
+              borderRadius: 999,
+              border: '1px solid #d5e2dd',
+              background: '#ffffff',
+              color: '#065f46',
+              fontSize: 12,
+              fontWeight: 750,
+              textDecoration: 'none',
+            }}
+          >
+            Loja Web
+          </Link>
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            aria-label="Como funciona e segurança"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 11px',
+              borderRadius: 999,
+              border: '1px solid #d5e2dd',
+              background: '#ffffff',
+              color: '#0b2e2a',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2.2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+            <span>Ajuda</span>
+          </button>
+        </div>
       </header>
 
       <section style={{ marginBottom: 4 }}>
@@ -2400,13 +2431,13 @@ export function BuyGiftCardFlow({
       <div className="section-header">
         <h2 className="section-title">Enviar em 1 toque</h2>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
         {GIFT_NET_PRESETS_CENTS.map((preset) => (
           <button
             key={preset}
             type="button"
             className="pill-choice"
-            style={{ padding: '12px 4px', fontSize: 14 }}
+            style={{ padding: '11px 2px', fontSize: 13 }}
             onClick={() => openSection('aniversario', preset)}
           >
             R$ {preset / 100}

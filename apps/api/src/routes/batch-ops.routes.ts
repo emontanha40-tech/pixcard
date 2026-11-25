@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import {
+  assertCents,
   InvalidCnpjError,
   InvalidCpfError,
   InvalidWhatsappError,
@@ -15,6 +16,7 @@ import type { BatchOperationsRepository, FiscalExpirationRepository } from '@pix
 import type { ExternalAdapters } from '../adapters.js';
 import { timingSafeEqualsString } from '../adapters/prod/http-client.js';
 import type { DictValidationService } from '../services/dict-validation.service.js';
+import type { RiskControlService } from '../services/risk-control.service.js';
 import { runExpirationRefundSweep } from '../workers/expiration-refund.worker.js';
 
 interface BatchDryRunBody {
@@ -51,6 +53,7 @@ export async function registerBatchOpsRoutes(
     fiscalRepo: FiscalExpirationRepository;
     adapters: ExternalAdapters;
     dictValidationService: DictValidationService;
+    riskControl: RiskControlService;
   },
 ): Promise<void> {
   async function resolveDictTokensInCsv(rawCsv: string): Promise<string> {
@@ -170,6 +173,18 @@ export async function registerBatchOpsRoutes(
         (typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()) ||
         `batch:${randomUUID()}`;
 
+      // Risk & Emergency Kill Switch Gate
+      const riskCheck = await deps.riskControl.checkOrderAllowed({
+        netAmountCents: report.totalNetCents,
+        buyerDocument: invoiceDocument,
+      });
+      if (!riskCheck.allowed) {
+        return reply.code(riskCheck.code === 'EMERGENCY_ORDERS_PAUSED' ? 503 : 422).send({
+          error: riskCheck.code,
+          message: riskCheck.message,
+        });
+      }
+
       const charge = await deps.adapters.pixCashIn.createCharge({
         idempotencyKey: `charge:${idempotencyKey}`,
         orderId: idempotencyKey,
@@ -196,6 +211,13 @@ export async function registerBatchOpsRoutes(
         providerTxId: charge.providerTxId,
         pixQrPayload: charge.qrCodePayload,
       });
+
+      if (!created.alreadyExisted) {
+        await deps.riskControl.recordOrderVolume({
+          netAmountCents: report.totalNetCents,
+          buyerDocument: invoiceDocument,
+        });
+      }
 
       app.log.info(
         {
@@ -276,12 +298,101 @@ export async function registerBatchOpsRoutes(
     return timingSafeEqualsString(configuredToken, rawHeader.trim());
   };
 
-  // Operational & Ledger Reconciliation Dashboard
+  // Operational & Ledger Reconciliation Dashboard (PixCard Business Central)
   app.get('/api/v1/ops/dashboard', async (request, reply) => {
     if (!verifyOpsAuth(request.headers)) {
       return reply.code(401).send({ error: 'OPS_UNAUTHORIZED', message: 'Token operacional obrigatório.' });
     }
-    return deps.batchOpsRepo.getOperationalDashboard();
+    const [dashboard, riskControls, reviewQueue] = await Promise.all([
+      deps.batchOpsRepo.getOperationalDashboard(),
+      deps.riskControl.getConfig(),
+      deps.riskControl.listReviewItems(),
+    ]);
+    return {
+      ...dashboard,
+      riskControls,
+      reviewQueue,
+    };
+  });
+
+  // Read / Update Risk Limits & Emergency Kill Switches
+  app.get('/api/v1/ops/risk-controls', async (request, reply) => {
+    if (!verifyOpsAuth(request.headers)) {
+      return reply.code(401).send({ error: 'OPS_UNAUTHORIZED', message: 'Token operacional obrigatório.' });
+    }
+    return { riskControls: await deps.riskControl.getConfig() };
+  });
+
+  app.put<{
+    Body: {
+      killSwitchOrders?: boolean;
+      killSwitchPayouts?: boolean;
+      maxOrderNetCents?: number;
+      maxDailyPayerNetCents?: number;
+      maxDailyGlobalNetCents?: number;
+      manualReviewThresholdCents?: number;
+    };
+  }>('/api/v1/ops/risk-controls', async (request, reply) => {
+    if (!verifyOpsAuth(request.headers)) {
+      return reply.code(401).send({ error: 'OPS_UNAUTHORIZED', message: 'Token operacional obrigatório.' });
+    }
+    const updated = await deps.riskControl.updateConfig(request.body ?? {});
+    app.log.warn({ riskControls: updated }, 'Operational risk controls / kill switch updated');
+    return { riskControls: updated };
+  });
+
+  // Admin Antifraud Review Decision (Approve / Block high-value payout)
+  app.post<{
+    Params: { giftCardId: string };
+    Body: { decision: 'APPROVED' | 'BLOCKED'; reason?: string };
+  }>('/api/v1/ops/gift-cards/:giftCardId/review-decision', async (request, reply) => {
+    if (!verifyOpsAuth(request.headers)) {
+      return reply.code(401).send({ error: 'OPS_UNAUTHORIZED', message: 'Token operacional obrigatório.' });
+    }
+    const decision = request.body?.decision === 'APPROVED' ? 'APPROVED' : 'BLOCKED';
+    const item = await deps.riskControl.setManualReviewDecision({
+      giftCardId: request.params.giftCardId,
+      decision,
+      reason: request.body?.reason,
+    });
+    return { review: item };
+  });
+
+  // Admin Manual Cancellation & Double-Entry Refund (only for unredeemed AVAILABLE / PAID_SCHEDULED cards)
+  app.post<{
+    Params: { giftCardId: string };
+    Body: { reason?: string };
+  }>('/api/v1/ops/gift-cards/:giftCardId/cancel-refund', async (request, reply) => {
+    if (!verifyOpsAuth(request.headers)) {
+      return reply.code(401).send({ error: 'OPS_UNAUTHORIZED', message: 'Token operacional obrigatório.' });
+    }
+    const claimed = await deps.fiscalRepo.claimGiftCardForManualCancelRefund(request.params.giftCardId);
+    if (!claimed) {
+      return reply.code(409).send({
+        error: 'NOT_REFUNDABLE',
+        message: 'Este cartão não pode ser cancelado (já foi resgatado, estornado ou ainda não está pago).',
+      });
+    }
+    const netAmountCents = assertCents(claimed.netAmountCents, { fieldName: 'netAmountCents' });
+    const refund = await deps.adapters.pixCashIn.requestRefund({
+      idempotencyKey: `manual-refund:${claimed.giftCardId}`,
+      originalProviderTxId: claimed.providerTxId,
+      refundAmountCents: netAmountCents,
+      reason: request.body?.reason?.trim() || 'Cancelamento administrativo antes do resgate',
+    });
+    const completed = await deps.fiscalRepo.completeExpirationRefund({
+      giftCardId: claimed.giftCardId,
+      orderId: claimed.orderId,
+      netAmountCents,
+      providerRefundId: refund.providerRefundId,
+    });
+    return {
+      refunded: true,
+      giftCardId: claimed.giftCardId,
+      providerRefundId: refund.providerRefundId,
+      ledgerTransactionId: completed.ledgerTransactionId,
+      orderStatus: completed.orderStatus,
+    };
   });
 
   // Issued NFS-e list

@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import {
   type Cents,
+  maskCpf,
+  maskName,
   redactPiiValue,
   type ValidatedBatchCsvRow,
 } from '@pixcard/core';
@@ -32,6 +34,32 @@ export interface CreateBatchConsolidatedOrderInput {
 export interface OperationalDashboardReport {
   trialBalance: TrialBalanceReport;
   ledgerZeroSumVerified: boolean;
+  businessMetrics: {
+    totalTransactedCents: number;
+    serviceRevenueCents: number;
+    custodyActiveCents: number;
+    scheduledCount: number;
+    completedCount: number;
+    availableCount: number;
+  };
+  weeklyVolume: Array<{
+    dateIso: string;
+    dayLabel: string;
+    netCents: number;
+    ordersCount: number;
+  }>;
+  recentOperations: Array<{
+    id: string;
+    shortCode: string;
+    orderId: string;
+    themeId: string;
+    netAmountCents: number;
+    status: string;
+    recipientNameMasked: string;
+    recipientCpfMasked: string;
+    scheduledAt: string | null;
+    createdAt: string;
+  }>;
   counts: {
     ordersByStatus: Record<string, number>;
     giftCardsByStatus: Record<string, number>;
@@ -273,7 +301,18 @@ export class BatchOperationsRepository {
   }
 
   async getOperationalDashboard(): Promise<OperationalDashboardReport> {
-    const [trialBalance, ordersRes, giftsRes, payoutsRes, nfseRes, batchRes, auditsRes] = await Promise.all([
+    const [
+      trialBalance,
+      ordersRes,
+      giftsRes,
+      payoutsRes,
+      nfseRes,
+      batchRes,
+      auditsRes,
+      volumeRes,
+      weeklyRes,
+      recentOpsRes,
+    ] = await Promise.all([
       this.ledgerRepo.getTrialBalance(),
       this.pool.query<{ status: string; count: string }>('SELECT status, COUNT(*)::text AS count FROM orders GROUP BY status'),
       this.pool.query<{ status: string; count: string }>('SELECT status, COUNT(*)::text AS count FROM gift_cards GROUP BY status'),
@@ -284,7 +323,27 @@ export class BatchOperationsRepository {
       ),
       this.pool.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM batch_uploads'),
       this.pool.query(
-        'SELECT id, event_type, entity_type, entity_id, redacted_metadata, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 20',
+        'SELECT id, event_type, entity_type, entity_id, redacted_metadata, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 25',
+      ),
+      this.pool.query<{ total_net: string }>(
+        `SELECT COALESCE(SUM(total_net_cents), 0)::text AS total_net
+         FROM orders WHERE status IN ('PAID', 'PARTIALLY_REFUNDED', 'REFUNDED')`,
+      ),
+      this.pool.query<{ day_iso: string; net_cents: string; orders_count: string }>(
+        `SELECT TO_CHAR(DATE_TRUNC('day', created_at), 'YYYY-MM-DD') AS day_iso,
+                COALESCE(SUM(total_net_cents), 0)::text AS net_cents,
+                COUNT(*)::text AS orders_count
+         FROM orders
+         WHERE created_at >= NOW() - INTERVAL '6 days'
+           AND status IN ('PAID', 'PARTIALLY_REFUNDED', 'REFUNDED')
+         GROUP BY 1
+         ORDER BY 1 ASC`,
+      ),
+      this.pool.query(
+        `SELECT id, order_id, theme_id, net_amount_cents, status, recipient_name, recipient_cpf, scheduled_at, created_at
+         FROM gift_cards
+         ORDER BY created_at DESC
+         LIMIT 15`,
       ),
     ]);
 
@@ -294,12 +353,54 @@ export class BatchOperationsRepository {
       return out;
     };
 
+    const giftMap = toMap(giftsRes.rows);
+    const weeklyMap = new Map(
+      weeklyRes.rows.map((r) => [r.day_iso, { netCents: Number(r.net_cents), ordersCount: Number(r.orders_count) }]),
+    );
+    const dayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const weeklyVolume: OperationalDashboardReport['weeklyVolume'] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+      const dateIso = d.toISOString().slice(0, 10);
+      const bucket = weeklyMap.get(dateIso);
+      weeklyVolume.push({
+        dateIso,
+        dayLabel: dayNames[d.getUTCDay()] ?? '',
+        netCents: bucket?.netCents ?? 0,
+        ordersCount: bucket?.ordersCount ?? 0,
+      });
+    }
+
     return {
       trialBalance,
       ledgerZeroSumVerified: trialBalance.totalDebitsCents === trialBalance.totalCreditsCents,
+      businessMetrics: {
+        totalTransactedCents: Number(volumeRes.rows[0]?.total_net ?? 0),
+        serviceRevenueCents: trialBalance.accounts.REVENUE_PLATFORM_FEE?.netCents ?? 0,
+        custodyActiveCents: trialBalance.accounts.LIABILITY_GIFT_CUSTODY?.netCents ?? 0,
+        scheduledCount: giftMap.PAID_SCHEDULED ?? 0,
+        completedCount: giftMap.REDEEMED ?? 0,
+        availableCount: giftMap.AVAILABLE ?? 0,
+      },
+      weeklyVolume,
+      recentOperations: (recentOpsRes.rows as Record<string, unknown>[]).map((r) => {
+        const idStr = String(r.id);
+        return {
+          id: idStr,
+          shortCode: `PXC-${idStr.replace(/-/g, '').slice(0, 6).toUpperCase()}`,
+          orderId: String(r.order_id),
+          themeId: String(r.theme_id),
+          netAmountCents: Number(r.net_amount_cents),
+          status: String(r.status),
+          recipientNameMasked: maskName(String(r.recipient_name)),
+          recipientCpfMasked: maskCpf(String(r.recipient_cpf)),
+          scheduledAt: r.scheduled_at ? new Date(String(r.scheduled_at)).toISOString() : null,
+          createdAt: new Date(String(r.created_at)).toISOString(),
+        };
+      }),
       counts: {
         ordersByStatus: toMap(ordersRes.rows),
-        giftCardsByStatus: toMap(giftsRes.rows),
+        giftCardsByStatus: giftMap,
         payoutsByStatus: toMap(payoutsRes.rows),
         nfseIssuedCount: Number(nfseRes.rows[0]?.count ?? 0),
         nfseTotalFeeCents: Number(nfseRes.rows[0]?.total_fee ?? 0),

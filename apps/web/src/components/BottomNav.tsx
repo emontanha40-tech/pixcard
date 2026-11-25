@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 export function BottomNav() {
   const pathname = usePathname() ?? '/';
 
-  if (pathname.startsWith('/v/')) {
+  if (pathname.startsWith('/v/') || pathname.startsWith('/loja')) {
     return null;
   }
 

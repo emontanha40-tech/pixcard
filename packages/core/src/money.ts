@@ -2,7 +2,7 @@ declare const centsBrand: unique symbol;
 
 export type Cents = number & { readonly [centsBrand]: true };
 
-export const GIFT_NET_PRESETS_CENTS = [10000, 15000, 20000, 30000] as const;
+export const GIFT_NET_PRESETS_CENTS = [5000, 10000, 15000, 20000, 30000] as const;
 export const MIN_GIFT_NET_CENTS = 2000;
 export const MAX_GIFT_NET_CENTS = 1000000;
 export const DEFAULT_PLATFORM_FEE_CENTS = 990;

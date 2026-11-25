@@ -15,7 +15,7 @@ import {
   verifyHmacSha256Hex,
 } from './http-client.js';
 
-export type PixCashInProviderKind = 'asaas' | 'woovi' | 'generic_http';
+export type PixCashInProviderKind = 'asaas' | 'woovi' | 'celcoin' | 'generic_http';
 
 export interface HttpPixCashInConfig {
   provider: PixCashInProviderKind;
@@ -101,6 +101,42 @@ export class HttpPixCashInAdapter implements PixCashInPort {
         providerTxId: txId,
         qrCodePayload: qr,
         expiresAt: data.charge?.expiresDate ? new Date(data.charge.expiresDate) : expiresAt,
+      };
+    }
+
+    if (this.config.provider === 'celcoin') {
+      const data = await providerJsonRequest<{
+        transactionId?: string | number;
+        emvqrcps?: string;
+        payload?: string;
+        expirationDate?: string;
+      }>({
+        providerName: 'CelcoinPixCashIn',
+        url: `${this.baseUrl}/pix/v1/brcode/dynamic`,
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.config.apiKey}`,
+          'Idempotency-Key': input.idempotencyKey,
+        },
+        body: {
+          key: this.config.pixAddressKey,
+          amount: Number(centsToDecimalString(grossAmountCents)),
+          expiration: input.expiresInSeconds,
+          clientRequestId: input.orderId,
+          additionalInformation: [{ key: 'PixCard', value: input.description.slice(0, 120) }],
+        },
+        timeoutMs: this.config.timeoutMs,
+      });
+
+      const txId = data.transactionId ? String(data.transactionId) : input.orderId;
+      const qr = data.emvqrcps ?? data.payload;
+      if (!qr) {
+        throw new Error('CelcoinPixCashIn returned incomplete charge payload');
+      }
+      return {
+        providerTxId: txId,
+        qrCodePayload: qr,
+        expiresAt: data.expirationDate ? new Date(data.expirationDate) : expiresAt,
       };
     }
 
@@ -194,6 +230,29 @@ export class HttpPixCashInAdapter implements PixCashInPort {
       };
     }
 
+    if (this.config.provider === 'celcoin') {
+      const requestBody = (parsed.requestBody ?? parsed) as Record<string, unknown>;
+      const eventId = String(requestBody.endToEndId ?? requestBody.transactionId ?? parsed.id ?? '');
+      const providerTxId = String(requestBody.transactionId ?? requestBody.clientRequestId ?? '');
+      const rawVal = requestBody.amount ?? requestBody.value;
+      const paidAmountCents = assertCents(
+        typeof rawVal === 'number' || typeof rawVal === 'string' ? decimalStringToCents(rawVal) : NaN,
+        { fieldName: 'paidAmountCents' },
+      );
+      const endToEndId = String(requestBody.endToEndId ?? eventId);
+      const paidAtRaw = String(requestBody.createTimestamp ?? new Date().toISOString());
+      if (!eventId || !providerTxId) {
+        throw new Error('Incomplete Celcoin webhook payload');
+      }
+      return {
+        eventId,
+        providerTxId,
+        paidAmountCents,
+        paidAt: new Date(paidAtRaw),
+        endToEndId,
+      };
+    }
+
     const eventId = String(parsed.eventId ?? '');
     const providerTxId = String(parsed.providerTxId ?? '');
     const paidAmountCents = assertCents(Number(parsed.paidAmountCents), { fieldName: 'paidAmountCents' });
@@ -258,6 +317,30 @@ export class HttpPixCashInAdapter implements PixCashInPort {
       return {
         providerRefundId: data.refund?.correlationID ?? input.idempotencyKey,
         status: data.refund?.status === 'CONFIRMED' ? 'SETTLED' : 'PROCESSING',
+      };
+    }
+
+    if (this.config.provider === 'celcoin') {
+      const data = await providerJsonRequest<{ transactionId?: string | number; status?: string }>({
+        providerName: 'CelcoinPixRefund',
+        url: `${this.baseUrl}/pix/v1/payment/pi/refund`,
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.config.apiKey}`,
+          'Idempotency-Key': input.idempotencyKey,
+        },
+        body: {
+          endToEndId: input.originalProviderTxId,
+          amount: Number(centsToDecimalString(refundAmountCents)),
+          clientCode: input.idempotencyKey,
+          reason: input.reason.slice(0, 140),
+        },
+        timeoutMs: this.config.timeoutMs,
+      });
+
+      return {
+        providerRefundId: data.transactionId ? String(data.transactionId) : input.idempotencyKey,
+        status: data.status === 'CONFIRMED' || data.status === 'SETTLED' ? 'SETTLED' : 'PROCESSING',
       };
     }
 

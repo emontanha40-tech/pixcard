@@ -17,6 +17,7 @@ import type { ExternalAdapters } from '../adapters.js';
 import type { QueueRuntime } from '../queue.js';
 import type { OtpService } from '../services/otp.service.js';
 import type { RedisRateLimiter } from '../services/rate-limit.service.js';
+import type { RiskControlService } from '../services/risk-control.service.js';
 
 interface RequestOtpBody {
   recipientName: string;
@@ -40,6 +41,7 @@ export async function registerRedemptionRoutes(
     rateLimiter: RedisRateLimiter;
     adapters: ExternalAdapters;
     queueRuntime: QueueRuntime;
+    riskControl: RiskControlService;
   },
 ): Promise<void> {
   // Public unboxing card view — zero raw CPF or WhatsApp exposed
@@ -228,6 +230,22 @@ export async function registerRedemptionRoutes(
         }
 
         const netAmountCents = assertCents(gift.netAmountCents, { fieldName: 'netAmountCents' });
+
+        // Risk / Kill Switch / High-Value Manual Review Gate before executing Pix payout
+        const payoutRisk = await deps.riskControl.checkPayoutAllowed({
+          giftCardId: gift.id,
+          netAmountCents,
+        });
+        if (!payoutRisk.allowed) {
+          await deps.redemptionRepo.releaseRedemptionLockOnError({
+            giftCardId: gift.id,
+            reason: payoutRisk.code,
+          });
+          return reply.code(payoutRisk.statusCode).send({
+            error: payoutRisk.code,
+            message: payoutRisk.message,
+          });
+        }
 
         if (!cpfsMatch(gift.recipientCpf, dict.holderCpf)) {
           await deps.redemptionRepo.recordBlockedCpfMismatch({

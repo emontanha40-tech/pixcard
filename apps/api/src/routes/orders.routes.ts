@@ -25,6 +25,7 @@ import type { ExternalAdapters } from '../adapters.js';
 import type { QueueRuntime } from '../queue.js';
 import type { DictValidationService } from '../services/dict-validation.service.js';
 import type { RedisRateLimiter } from '../services/rate-limit.service.js';
+import type { RiskControlService } from '../services/risk-control.service.js';
 
 interface DictLookupRequestBody {
   pixKey: string;
@@ -104,6 +105,7 @@ export async function registerOrderRoutes(
     queueRuntime: QueueRuntime;
     rateLimiter: RedisRateLimiter;
     dictValidationService: DictValidationService;
+    riskControl: RiskControlService;
   },
 ): Promise<void> {
   app.get('/api/v1/themes', async () => {
@@ -276,6 +278,18 @@ export async function registerOrderRoutes(
         });
       }
 
+      // Risk & Emergency Kill Switch Gate
+      const riskCheck = await deps.riskControl.checkOrderAllowed({
+        netAmountCents: pricing.netAmountCents,
+        buyerDocument,
+      });
+      if (!riskCheck.allowed) {
+        return reply.code(riskCheck.code === 'EMERGENCY_ORDERS_PAUSED' ? 503 : 422).send({
+          error: riskCheck.code,
+          message: riskCheck.message,
+        });
+      }
+
       const charge = await deps.adapters.pixCashIn.createCharge({
         idempotencyKey: `charge:${idempotencyKey}`,
         orderId: idempotencyKey,
@@ -304,6 +318,13 @@ export async function registerOrderRoutes(
         providerTxId: charge.providerTxId,
         pixQrPayload: charge.qrCodePayload,
       });
+
+      if (!created.alreadyExisted) {
+        await deps.riskControl.recordOrderVolume({
+          netAmountCents: pricing.netAmountCents,
+          buyerDocument,
+        });
+      }
 
       app.log.info(
         {

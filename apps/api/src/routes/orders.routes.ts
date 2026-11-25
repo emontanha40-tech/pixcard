@@ -40,7 +40,7 @@ interface CreateB2COrderBody {
   };
 }
 
-function serializeOrderResponse(order: OrderWithGiftCards) {
+function serializeOrderResponse(order: OrderWithGiftCards, adapterMode: string) {
   return {
     id: order.id,
     channel: order.channel,
@@ -63,6 +63,7 @@ function serializeOrderResponse(order: OrderWithGiftCards) {
       personalMessage: gc.personalMessage,
       netAmountCents: gc.netAmountCents,
       feeCents: gc.feeCents,
+      ...(adapterMode === 'mock' ? { mockUnboxingPath: `/v/${gc.publicToken}` } : {}),
       recipientMasked: {
         name: maskName(gc.recipientName),
         cpf: maskCpf(gc.recipientCpf),
@@ -136,7 +137,7 @@ export async function registerOrderRoutes(
       if (existing) {
         return reply.code(200).send({
           idempotentReplay: true,
-          order: serializeOrderResponse(existing),
+          order: serializeOrderResponse(existing, deps.adapters.mode),
         });
       }
 
@@ -180,7 +181,7 @@ export async function registerOrderRoutes(
 
       return reply.code(created.alreadyExisted ? 200 : 201).send({
         idempotentReplay: created.alreadyExisted,
-        order: serializeOrderResponse(created.order),
+        order: serializeOrderResponse(created.order, deps.adapters.mode),
       });
     } catch (error) {
       if (
@@ -200,7 +201,7 @@ export async function registerOrderRoutes(
     if (!order) {
       return reply.code(404).send({ error: 'ORDER_NOT_FOUND' });
     }
-    return { order: serializeOrderResponse(order) };
+    return { order: serializeOrderResponse(order, deps.adapters.mode) };
   });
 
   // Scoped webhook plugin preserving exact raw JSON string for signature verification
@@ -259,6 +260,15 @@ export async function registerOrderRoutes(
           },
         );
         enqueuedJobs.push({ giftCardId: gift.id, delayMs });
+      }
+
+      // Enqueue NFS-e issuance strictly over the platform service fee
+      if (settled.order.totalFeeCents > 0) {
+        await deps.queueRuntime.queues.NFSE_ISSUE.add(
+          'issue-nfse',
+          { orderId: settled.order.id },
+          { jobId: `nfse_${settled.order.id}` },
+        );
       }
 
       app.log.info(

@@ -1,0 +1,196 @@
+import { randomUUID } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import {
+  InvalidCpfError,
+  InvalidWhatsappError,
+  maskCpf,
+  maskName,
+  maskPhone,
+  normalizeBrazilianWhatsapp,
+  normalizeCpf,
+  parseAndValidateBatchCsv,
+} from '@pixcard/core';
+import type { BatchOperationsRepository, FiscalExpirationRepository } from '@pixcard/database';
+import type { ExternalAdapters } from '../adapters.js';
+import { runExpirationRefundSweep } from '../workers/expiration-refund.worker.js';
+
+interface BatchDryRunBody {
+  csvContent: string;
+}
+
+interface CreateBatchBody {
+  idempotencyKey?: string;
+  organizationType: 'COMPANY' | 'CHURCH';
+  fileName?: string;
+  csvContent: string;
+  buyer: {
+    name: string;
+    cpf: string;
+    whatsapp: string;
+  };
+}
+
+export async function registerBatchOpsRoutes(
+  app: FastifyInstance,
+  deps: {
+    batchOpsRepo: BatchOperationsRepository;
+    fiscalRepo: FiscalExpirationRepository;
+    adapters: ExternalAdapters;
+  },
+): Promise<void> {
+  // Dry-run CSV validation for Companies & Churches
+  app.post<{ Body: BatchDryRunBody }>('/api/v1/batches/dry-run', async (request, reply) => {
+    const csvContent = String(request.body?.csvContent ?? '');
+    if (!csvContent.trim()) {
+      return reply.code(400).send({ error: 'CSV_REQUIRED', message: 'Envie o conteúdo CSV para validação.' });
+    }
+    const report = parseAndValidateBatchCsv(csvContent);
+    return {
+      totalRows: report.totalRows,
+      validCount: report.validRows.length,
+      invalidCount: report.invalidRows.length,
+      invalidRows: report.invalidRows,
+      validPreviewMasked: report.validRows.map((r) => ({
+        lineNumber: r.lineNumber,
+        nameMasked: maskName(r.recipientName),
+        cpfMasked: maskCpf(r.recipientCpf),
+        whatsappMasked: maskPhone(r.recipientWhatsapp),
+        netAmountCents: r.netAmountCents,
+        feeCents: r.feeCents,
+        themeId: r.themeId,
+      })),
+      consolidatedPricing: {
+        totalNetCents: report.totalNetCents,
+        totalFeeCents: report.totalFeeCents,
+        totalGrossCents: report.totalGrossCents,
+      },
+    };
+  });
+
+  // Create Batch with a SINGLE Consolidated Pix Payment
+  app.post<{ Body: CreateBatchBody }>('/api/v1/batches', async (request, reply) => {
+    const body = request.body;
+    if (!body?.csvContent || !body?.buyer) {
+      return reply.code(400).send({ error: 'INVALID_BATCH_PAYLOAD' });
+    }
+
+    const organizationType = body.organizationType === 'CHURCH' ? 'CHURCH' : 'COMPANY';
+    const report = parseAndValidateBatchCsv(body.csvContent);
+    if (report.validRows.length === 0) {
+      return reply.code(400).send({
+        error: 'NO_VALID_ROWS',
+        message: 'Nenhuma linha válida encontrada no CSV.',
+        invalidRows: report.invalidRows,
+      });
+    }
+
+    try {
+      const buyerName = String(body.buyer.name ?? '').trim();
+      if (buyerName.length < 3) {
+        return reply.code(400).send({ error: 'INVALID_BUYER_NAME' });
+      }
+      const buyerDocument = normalizeCpf(String(body.buyer.cpf ?? ''));
+      const buyerWhatsapp = normalizeBrazilianWhatsapp(String(body.buyer.whatsapp ?? ''));
+
+      const headerKey = request.headers['idempotency-key'];
+      const idempotencyKey =
+        (typeof headerKey === 'string' && headerKey.trim()) ||
+        (typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()) ||
+        `batch:${randomUUID()}`;
+
+      const charge = await deps.adapters.pixCashIn.createCharge({
+        idempotencyKey: `charge:${idempotencyKey}`,
+        orderId: idempotencyKey,
+        grossAmountCents: report.totalGrossCents,
+        expiresInSeconds: 7200,
+        description: `PixCard Lote ${organizationType} (${report.validRows.length} cartoes)`,
+      });
+
+      const created = await deps.batchOpsRepo.createBatchWithConsolidatedOrder({
+        idempotencyKey,
+        organizationType,
+        fileName: String(body.fileName ?? 'lote.csv').slice(0, 120),
+        buyerName,
+        buyerDocument,
+        buyerWhatsapp,
+        rows: report.validRows,
+        invalidRowCount: report.invalidRows.length,
+        totalNetCents: report.totalNetCents,
+        totalFeeCents: report.totalFeeCents,
+        totalGrossCents: report.totalGrossCents,
+        providerTxId: charge.providerTxId,
+        pixQrPayload: charge.qrCodePayload,
+      });
+
+      app.log.info(
+        {
+          batchId: created.batchId,
+          orderId: created.order.id,
+          organizationType,
+          validRows: report.validRows.length,
+          invalidRows: report.invalidRows.length,
+          totalGrossCents: report.totalGrossCents,
+        },
+        'Consolidated batch order created',
+      );
+
+      return reply.code(created.alreadyExisted ? 200 : 201).send({
+        batchId: created.batchId,
+        alreadyExisted: created.alreadyExisted,
+        invalidRows: report.invalidRows,
+        order: {
+          id: created.order.id,
+          channel: created.order.channel,
+          status: created.order.status,
+          pricing: {
+            totalNetCents: created.order.totalNetCents,
+            totalFeeCents: created.order.totalFeeCents,
+            totalGrossCents: created.order.totalGrossCents,
+          },
+          pix: {
+            providerTxId: created.order.providerTxId,
+            qrCodePayload: created.order.pixQrPayload,
+          },
+          giftCardCount: created.order.giftCards.length,
+        },
+      });
+    } catch (error) {
+      if (error instanceof InvalidCpfError || error instanceof InvalidWhatsappError) {
+        return reply.code(400).send({ error: error.name, message: error.message });
+      }
+      throw error;
+    }
+  });
+
+  // Operational & Ledger Reconciliation Dashboard
+  app.get('/api/v1/ops/dashboard', async () => {
+    return deps.batchOpsRepo.getOperationalDashboard();
+  });
+
+  // Issued NFS-e list
+  app.get('/api/v1/nfse', async () => {
+    const invoices = await deps.fiscalRepo.listNfseInvoices(50);
+    return { invoices };
+  });
+
+  // Trigger 30-day expiration sweep deterministically
+  app.post('/api/v1/admin/jobs/run-expiration-sweep', async () => {
+    const result = await runExpirationRefundSweep({
+      fiscalRepo: deps.fiscalRepo,
+      adapters: deps.adapters,
+      logger: app.log,
+    });
+    return { status: 'completed', ...result };
+  });
+
+  // Mock-only helper to simulate a gift card reaching 30 days expiration
+  if (deps.adapters.mode === 'mock') {
+    app.post<{ Params: { giftCardId: string } }>(
+      '/api/v1/mock/gift-cards/:giftCardId/expire-now',
+      async (request) => {
+        await deps.fiscalRepo.backdateExpirationForTest(request.params.giftCardId);
+        return { expiredSimulated: true, giftCardId: request.params.giftCardId };
+      },
+    );
+  }
+}

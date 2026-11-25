@@ -10,7 +10,9 @@ import {
   calculateTaxaPorFora,
   cpfsMatch,
   extractFirstName,
+  generateOtpCode,
   GIFT_CARD_THEMES,
+  hashOtpCode,
   InvalidCpfError,
   InvalidStateTransitionError,
   InvalidThemeError,
@@ -22,10 +24,14 @@ import {
   MockPixPayoutDictAdapter,
   MockWhatsAppAdapter,
   MoneyInvariantError,
+  namesMatch,
   normalizeBrazilianWhatsapp,
   normalizeCpf,
+  parseAndValidateBatchCsv,
+  parseBrlStringToIntegerCents,
   redactPiiValue,
   validateBalancedTransaction,
+  verifyOtpHash,
 } from '../src/index.js';
 
 const VALID_CPF_A = '52998224725';
@@ -235,4 +241,34 @@ test('Themes and Brazilian WhatsApp normalization validate cleanly', () => {
   assert.equal(normalizeBrazilianWhatsapp('+55 21 99988-7766'), '+5521999887766');
   assert.throws(() => normalizeBrazilianWhatsapp('1133334444'), InvalidWhatsappError);
   assert.equal(extractFirstName('Maria Clara Souza'), 'Maria');
+});
+
+test('OTP cryptographic hashing, accent-insensitive name match, and integer CSV validation', () => {
+  const otp = generateOtpCode();
+  assert.match(otp, /^\d{6}$/);
+  const hash = hashOtpCode('gc_1', otp);
+  assert.equal(verifyOtpHash('gc_1', otp, hash), true);
+  assert.equal(verifyOtpHash('gc_1', '000000', hash), otp === '000000');
+
+  assert.equal(namesMatch('João da Silva', 'joao da silva'), true);
+  assert.equal(namesMatch('João da Silva', 'Maria Souza'), false);
+
+  assert.equal(parseBrlStringToIntegerCents('R$ 150,00'), 15000);
+  assert.equal(parseBrlStringToIntegerCents('200'), 20000);
+
+  const csv = [
+    'nome;cpf;whatsapp;valor_reais;tema;mensagem',
+    'Maria Oliveira;52998224725;(11) 98765-4321;100,00;metas;Parabens pela meta!',
+    'Jose Invalido;11111111111;1133334444;10;inexistente;Erro esperado',
+    'Carlos Lima;11144477735;+5521999887766;200;bencao;Gratidão!',
+  ].join('\n');
+
+  const report = parseAndValidateBatchCsv(csv);
+  assert.equal(report.totalRows, 3);
+  assert.equal(report.validRows.length, 2);
+  assert.equal(report.invalidRows.length, 1);
+  assert.equal(report.invalidRows[0]?.lineNumber, 3);
+  assert.equal(report.totalNetCents, 30000);
+  assert.equal(report.totalFeeCents, 1980);
+  assert.equal(report.totalGrossCents, 31980);
 });

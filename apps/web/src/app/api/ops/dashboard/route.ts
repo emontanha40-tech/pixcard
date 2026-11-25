@@ -1,0 +1,8 @@
+import { NextResponse } from 'next/server';
+
+const API_BASE = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:3100';
+
+export async function GET() {
+  const res = await fetch(`${API_BASE}/api/v1/ops/dashboard`, { cache: 'no-store' });
+  return NextResponse.json(await res.json(), { status: res.status });
+}

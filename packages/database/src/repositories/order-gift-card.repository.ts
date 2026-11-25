@@ -359,6 +359,13 @@ export class OrderGiftCardRepository {
         updatedGiftCards.push(mapGiftCardRow(updatedGiftRes.rows[0] as Record<string, unknown>));
       }
 
+      await client.query(
+        `UPDATE batch_uploads
+         SET status = 'COMPLETED', updated_at = NOW()
+         WHERE order_id = $1 AND status = 'AWAITING_PAYMENT'`,
+        [orderId],
+      );
+
       const ledgerTx = buildCashInSettledTransaction({
         idempotencyKey: `ledger:cashin:${orderId}`,
         orderId,

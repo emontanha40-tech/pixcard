@@ -29,6 +29,7 @@ interface CreatedOrderView {
     scheduledAt: string | null;
     dispatchedAt: string | null;
     expiresAt: string;
+    mockUnboxingPath?: string;
     recipientMasked: {
       name: string;
       cpf: string;
@@ -315,6 +316,24 @@ export function BuyGiftCardFlow({ adapterMode }: { adapterMode: string }) {
               <strong>Validade (estorno automático após 30 dias):</strong>{' '}
               {new Date(gift.expiresAt).toLocaleDateString('pt-BR')}
             </div>
+            {gift.mockUnboxingPath && order.status === 'PAID' && (
+              <div style={{ marginTop: 12 }}>
+                <a
+                  href={gift.mockUnboxingPath}
+                  style={{
+                    display: 'inline-block',
+                    padding: '10px 16px',
+                    borderRadius: 10,
+                    background: 'linear-gradient(135deg, #0ea5e9, #10b981)',
+                    color: '#032016',
+                    fontWeight: 800,
+                    textDecoration: 'none',
+                  }}
+                >
+                  Abrir Cartão Interativo (Unboxing &amp; Resgate) →
+                </a>
+              </div>
+            )}
           </div>
         )}
 

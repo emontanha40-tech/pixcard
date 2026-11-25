@@ -1,48 +1,49 @@
 # STATUS_ATUAL — PixCard
 
 Atualizado em: 2026-11-25
-Fase atual: **Fase 2 concluída e validada no Docker** — pronto para iniciar a **Fase 3**.
+Fase atual: **TODAS AS 5 FASES CONCLUÍDAS E VALIDADAS NO DOCKER** — pronto para escolha dos provedores reais e subida em produção.
 
 ---
 
-## 1. O que foi concluído
+## 1. O que foi concluído (Fases 0 a 5)
 
-### Fase 0 & Fase 1 (Commit `3d8aef2` em `main`)
-- Governança fintech/LGPD replicada identicamente em `AGENTS.md`, `GEMINI.md` e `CLAUDE.md`.
-- Projeto renomeado integralmente para **PixCard** (`pixcard`), monorepo TypeScript (`@pixcard/core`, `@pixcard/database`, `@pixcard/api`, `@pixcard/web`), Docker Compose saudável (`postgres`, `redis`, `api`, `web`), Ledger imutável de partidas dobradas blindado por triggers no PostgreSQL, idempotência atômica e MockAdapters determinísticos.
+### Fase 0 & Fase 1 (Commit `3d8aef2`)
+- Governança fintech/LGPD sincronizada em `AGENTS.md`, `GEMINI.md` e `CLAUDE.md`.
+- Monorepo TypeScript **PixCard** (`@pixcard/core`, `@pixcard/database`, `@pixcard/api`, `@pixcard/web`), Docker Compose saudável (`postgres`, `redis`, `api`, `web`), centavos inteiros, Ledger append-only de partidas dobradas blindado por triggers PostgreSQL, idempotência atômica e MockAdapters determinísticos.
 
-### Fase 2 (Compra B2C, Taxa por Fora, Webhook Pix Idempotente, Ledger Atômico e Agendamento WhatsApp)
-- **Domínio (`packages/core`):**
-  - Catálogo de 5 artes temáticas (`aniversario`, `celebracao`, `gratidao`, `metas`, `bencao`), validador de WhatsApp brasileiro em E.164 (`+55DD9XXXXXXXX`) e subpath browser-safe `@pixcard/core/browser`.
-- **Persistência Transacional (`packages/database`):**
-  - `OrderGiftCardRepository` com criação atômica de pedido B2C + cartão-presente (`public_token` criptográfico não-enumerável, idempotência de pedido e auditoria LGPD mascarada).
-  - Liquidação atômica `settleOrderCashIn` usando `SELECT ... FOR UPDATE`, verificação estrita do valor bruto pago, `idempotency_keys` (`pix_cashin_webhook`), atualização de estado (`AVAILABLE` ou `PAID_SCHEDULED`) e postagem simultânea no Ledger de partidas dobradas (custódia do líquido + receita da taxa).
-- **API Fastify & Fila BullMQ (`apps/api`):**
-  - Endpoints `GET /api/v1/themes`, `POST /api/v1/orders/b2c`, `GET /api/v1/orders/:orderId`, `POST /api/v1/webhooks/pix/cash-in` (validação de assinatura em rawBody + idempotência estrita) e helpers locais de simulação exclusivamente em `ADAPTER_MODE=mock`.
-  - Worker BullMQ real (`pixcard-whatsapp-dispatch`) com envio imediato ou agendado com `delay` exato via `WhatsAppPort` e marcação idempotente de `dispatched_at`.
-- **Frontend Next.js (`apps/web`):**
-  - Fluxo interativo completo de compra B2C: presets `R$ 100/150/200/300` ou valor customizado, resumo transparente de **Taxa por Fora**, preview ao vivo da arte + mensagem personalizada, dados do presenteado/comprador, opção de agendamento, tela de Pix Copia-e-Cola com acompanhamento em tempo real e simulação de pagamento em modo mock.
-- **Validação real executada no Docker:**
-  - `16/16` testes automatizados passando (`7` core + `6` database real + `3` API/BullMQ E2E cobrindo envio imediato, webhook duplicado 2x, assinatura inválida 401, agendamento futuro em fila delayed e zero vazamento de PII nos logs).
-  - Typecheck limpo nos 4 workspaces (`@pixcard/core`, `@pixcard/database`, `@pixcard/api`, `@pixcard/web`).
-  - Smoke test ao vivo pelo proxy do Next.js (`POST /api/orders/b2c` -> pagamento Pix 2x -> worker BullMQ disparando WhatsApp -> Ledger balanceado).
+### Fase 2 (Commit `43df3b6`)
+- Fluxo de compra B2C (Web + API) com presets e Taxa por Fora, 5 artes temáticas com mensagem personalizada, webhook Pix assinado e idempotente lançando no Ledger atomicamente e worker BullMQ (`pixcard-whatsapp-dispatch`) com suporte a disparo imediato ou agendado.
+
+### Fase 3 — Unboxing Interativo, OTP WhatsApp, Trava DICT CPF e Payout Líquido
+- **Core & OTP (`packages/core`, `apps/api/src/services/otp.service.ts`):** OTP criptográfico de 6 dígitos armazenado apenas como hash SHA-256 no Redis (TTL 10 min, máximo 5 tentativas, comparação timing-safe) e validação de nome tolerante a acentos.
+- **Trava de Titularidade DICT & Concorrência (`RedemptionRepository`, `redemption.routes.ts`):** Lock duplo (Redis `SET NX PX` + PostgreSQL `SELECT ... FOR UPDATE`), consulta obrigatória ao DICT via `PixPayoutDictPort` bloqueando com `403 CPF_OWNERSHIP_MISMATCH` e registrando auditoria mascarada se o CPF divergir, e payout líquido idempotente baixando a custódia no Ledger.
+- **Web (`/v/[token]`):** Experiência interativa de abertura do cartão com validação em etapas (Nome + CPF -> OTP WhatsApp -> Chave Pix -> Comprovante EndToEnd).
+
+### Fase 4 — NFS-e Exclusiva sobre a Taxa + Expiração em 30 Dias e Estorno Automático
+- **Worker NFS-e (`nfse.worker.ts`):** Disparado automaticamente após liquidação de qualquer pedido pago, emitindo NFS-e via `NfsePort` com base de cálculo estritamente igual à taxa (`totalFeeCents`), nunca sobre o principal.
+- **Expiração 30 Dias (`expiration-refund.worker.ts`, `FiscalExpirationRepository`):** Varredura atômica com `FOR UPDATE SKIP LOCKED` (imune a race condition com resgate simultâneo), estorno automático idempotente ao comprador via `PixCashInPort.requestRefund`, contra-lançamento imutável no Ledger e notificação WhatsApp.
+
+### Fase 5 — Lotes CSV Empresas/Igrejas (Pix Consolidado), Painel Operacional e Endurecimento
+- **Lotes CSV (`packages/core/src/csv.ts`, `BatchOperationsRepository`, `/lotes`):** Parser sem ponto flutuante (aceita `,` e `;`), validação prévia dry-run com relatório de erros linha a linha, geração de **um único Pix consolidado** e liquidação em massa disparando cartões individuais + NFS-e sobre a taxa total.
+- **Painel Operacional & Conciliação (`/painel`, `GET /api/v1/ops/dashboard`):** Balancete contábil global em tempo real provando soma zero (`totalDebits === totalCredits`), saldos de custódia/receita, notas fiscais emitidas e bloqueios DICT CPF.
+- **Segurança & Produção:** Headers HTTP de endurecimento (`nosniff`, `DENY`, `no-referrer`, `no-store`), auditoria LGPD automatizada em logs e tabela `audit_logs`, e guia `docs/PRODUCTION_ADAPTERS.md` para plugar os 4 provedores reais sem alterar regras de negócio.
+
+### Validação Real no Docker
+- **18/18 testes automatizados aprovados** (`8` core + `6` database real + `4` API/Workers E2E cobrindo todas as 5 fases, resgate simultâneo, bloqueio DICT 403, NFS-e sobre taxa, estorno de 30 dias, lote CSV consolidado e auditoria LGPD).
+- **4/4 workspaces** com `typecheck` limpo e **4/4 containers** saudáveis (`postgres`, `redis`, `api`, `web`).
+- **Smoke test ao vivo ponta a ponta** validado em todas as rotas web (`/`, `/lotes`, `/painel`, `/v/[token]`) e API.
 
 ---
 
-## 2. O que falta fazer (Próximo Passo Imediato: Fase 3)
-- **Fase 3 — Unboxing Interativo, OTP de 6 Dígitos no WhatsApp, Trava DICT CPF e Payout Líquido Idempotente:**
-  - Tela web interativa `/v/[token]` para abertura do cartão personalizado (unboxing animado com a arte e mensagem).
-  - Validação em etapas: Nome + CPF + código **OTP de 6 dígitos** enviado ao WhatsApp (hash no Redis com TTL curto e limite de tentativas).
-  - Consulta obrigatória ao DICT via `PixPayoutDictPort` com **trava de titularidade CPF** (bloqueia e audita qualquer divergência).
-  - Disparo do **Pix líquido** com chave de idempotência, lock anti-concorrência (`SELECT FOR UPDATE` / Redis) e baixa contábil no Ledger.
-- **Fase 4:** Worker BullMQ de **NFS-e** incidindo exclusivamente sobre a taxa (`990` centavos) + job de expiração em **30 dias** com estorno automático ao comprador e contra-lançamentos imutáveis no Ledger.
-- **Fase 5:** Upload/validação CSV em lote para empresas e igrejas (**Pix consolidado**), painel operacional/conciliação contábil e auditoria LGPD/E2E final.
+## 2. O que falta fazer (Próxima Etapa: Produção)
+- Escolher os provedores definitivos de **Pix Entrada/Saída + DICT**, **NFS-e** e **WhatsApp Business** e implementar os 4 adapters de produção seguindo `docs/PRODUCTION_ADAPTERS.md`.
+- Configurar domínio HTTPS, segredos reais em ambiente gerenciado (`ADAPTER_MODE=production`) e publicar o repositório remoto quando autorizado.
 
 ---
 
 ## 3. Arquivos Principais Envolvidos
-- Governança: `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `STATUS_ATUAL.md`
-- Core: `packages/core/src/{themes,phone,browser,money,cpf,pii,ledger}.ts`, `packages/core/test/core.test.ts`
-- Database: `packages/database/src/repositories/{ledger,order-gift-card,idempotency}.repository.ts`, `packages/database/test/database.integration.test.ts`
-- API & Workers: `apps/api/src/{server,queue}.ts`, `apps/api/src/routes/orders.routes.ts`, `apps/api/src/workers/whatsapp-dispatch.worker.ts`, `apps/api/test/api.integration.test.ts`
-- Web: `apps/web/src/app/page.tsx`, `apps/web/src/components/BuyGiftCardFlow.tsx`, `apps/web/src/app/api/{orders/b2c,orders/[orderId],mock/simulate-payment}/route.ts`
+- Governança & Docs: `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `STATUS_ATUAL.md`, `docs/PRODUCTION_ADAPTERS.md`
+- Core: `packages/core/src/{money,cpf,phone,themes,name-match,otp,csv,pii,state-machines,ledger,browser}.ts`, `packages/core/src/ports/index.ts`, `packages/core/src/adapters/mock/index.ts`
+- Database: `packages/database/migrations/001_initial_schema.sql`, `packages/database/src/repositories/{ledger,idempotency,order-gift-card,redemption,fiscal-expiration,batch-operations}.repository.ts`
+- API & Workers: `apps/api/src/{index,server,queue,adapters}.ts`, `apps/api/src/services/otp.service.ts`, `apps/api/src/routes/{orders,redemption,batch-ops}.routes.ts`, `apps/api/src/workers/{whatsapp-dispatch,nfse,expiration-refund}.worker.ts`
+- Web: `apps/web/src/app/{layout,page}.tsx`, `apps/web/src/app/v/[token]/page.tsx`, `apps/web/src/app/lotes/page.tsx`, `apps/web/src/app/painel/page.tsx`, `apps/web/src/components/{BuyGiftCardFlow,UnboxingRedeemFlow}.tsx`

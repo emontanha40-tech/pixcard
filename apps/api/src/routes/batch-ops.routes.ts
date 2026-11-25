@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import {
+  InvalidCnpjError,
   InvalidCpfError,
   InvalidWhatsappError,
   maskCpf,
   maskName,
   maskPhone,
   normalizeBrazilianWhatsapp,
-  normalizeCpf,
+  normalizeCpfOrCnpj,
   parseAndValidateBatchCsv,
 } from '@pixcard/core';
 import type { BatchOperationsRepository, FiscalExpirationRepository } from '@pixcard/database';
@@ -21,13 +22,21 @@ interface BatchDryRunBody {
 
 interface CreateBatchBody {
   idempotencyKey?: string;
-  organizationType: 'COMPANY' | 'CHURCH';
+  organizationType: 'COMPANY' | 'CHURCH' | 'INDIVIDUAL';
   fileName?: string;
   csvContent: string;
   buyer: {
     name: string;
-    cpf: string;
+    cpf?: string;
+    cnpj?: string;
+    document?: string;
     whatsapp: string;
+  };
+  invoice?: {
+    useBuyerData?: boolean;
+    name?: string;
+    document?: string;
+    email?: string;
   };
 }
 
@@ -88,9 +97,19 @@ export async function registerBatchOpsRoutes(
     try {
       const buyerName = String(body.buyer.name ?? '').trim();
       if (buyerName.length < 3) {
-        return reply.code(400).send({ error: 'INVALID_BUYER_NAME' });
+        return reply.code(400).send({ error: 'INVALID_BUYER_NAME', message: 'Informe o nome ou razão social.' });
       }
-      const buyerDocument = normalizeCpf(String(body.buyer.cpf ?? ''));
+      const rawBuyerDoc = String(body.buyer.document ?? body.buyer.cnpj ?? body.buyer.cpf ?? '');
+      const buyerDocNormalized = normalizeCpfOrCnpj(rawBuyerDoc);
+      const useSeparateInvoice = body.invoice && body.invoice.useBuyerData === false;
+      const invoiceDocument =
+        useSeparateInvoice && body.invoice?.document?.trim()
+          ? normalizeCpfOrCnpj(body.invoice.document)
+          : buyerDocNormalized;
+      const invoiceName =
+        useSeparateInvoice && body.invoice?.name?.trim() && body.invoice.name.trim().length >= 3
+          ? body.invoice.name.trim()
+          : buyerName;
       const buyerWhatsapp = normalizeBrazilianWhatsapp(String(body.buyer.whatsapp ?? ''));
 
       const headerKey = request.headers['idempotency-key'];
@@ -111,8 +130,8 @@ export async function registerBatchOpsRoutes(
         idempotencyKey,
         organizationType,
         fileName: String(body.fileName ?? 'lote.csv').slice(0, 120),
-        buyerName,
-        buyerDocument,
+        buyerName: invoiceName,
+        buyerDocument: invoiceDocument,
         buyerWhatsapp,
         rows: report.validRows,
         invalidRowCount: report.invalidRows.length,
@@ -156,7 +175,11 @@ export async function registerBatchOpsRoutes(
         },
       });
     } catch (error) {
-      if (error instanceof InvalidCpfError || error instanceof InvalidWhatsappError) {
+      if (
+        error instanceof InvalidCpfError ||
+        error instanceof InvalidCnpjError ||
+        error instanceof InvalidWhatsappError
+      ) {
         return reply.code(400).send({ error: error.name, message: error.message });
       }
       throw error;

@@ -111,7 +111,6 @@ async function resizeImageFileToDataUrl(file: File): Promise<string> {
 
 export function BuyGiftCardFlow({
   adapterMode,
-  initialSummary,
 }: {
   adapterMode: string;
   apiOnline: boolean;
@@ -119,7 +118,6 @@ export function BuyGiftCardFlow({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [hideValues, setHideValues] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState<0 | 1 | 2 | 3>(0);
 
@@ -240,7 +238,6 @@ export function BuyGiftCardFlow({
 
   const feeCents = DEFAULT_PLATFORM_FEE_CENTS;
   const grossAmountCents = netAmountCents + feeCents;
-  const money = (cents: number) => (hideValues ? 'R$ ••••' : formatBrl(cents));
 
   useEffect(() => {
     if (!order) return;
@@ -1277,7 +1274,7 @@ export function BuyGiftCardFlow({
     );
   }
 
-  // HOME — EXACT APPROVED LAYOUT
+  // HOME — CLEAN, FOCUSED & CINEMATIC GUIDE EXPERIENCE
   return (
     <main>
       <header className="topbar">
@@ -1292,33 +1289,29 @@ export function BuyGiftCardFlow({
             <div className="brand-tag">Presentes digitais via Pix</div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="icon-circle-btn" aria-label="Atualizar" onClick={() => router.refresh()}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-              <path d="M21 3v6h-6" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="icon-circle-btn"
-            aria-label={hideValues ? 'Mostrar valores' : 'Ocultar valores'}
-            onClick={() => setHideValues((v) => !v)}
-          >
-            {hideValues ? (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                <line x1="1" y1="1" x2="23" y2="23" />
-              </svg>
-            ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            )}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setGuideOpen(true)}
+          aria-label="Como funciona e segurança"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '8px 12px',
+            borderRadius: 999,
+            border: '1px solid #d5e2dd',
+            background: '#ffffff',
+            color: '#0b2e2a',
+            fontSize: 12,
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2.2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <span>Como funciona</span>
+        </button>
       </header>
 
       <section style={{ marginBottom: 4 }}>
@@ -1446,73 +1439,181 @@ export function BuyGiftCardFlow({
         </button>
       </div>
 
-      <div className="section-header">
-        <h2 className="section-title">Resumo da conta</h2>
-        <Link href="/painel" style={{ fontSize: 13, fontWeight: 700, color: '#059669', textDecoration: 'none' }}>
-          Abrir gestão
-        </Link>
-      </div>
-      <div className="kpi-grid">
-        <Link href="/painel" className="kpi-tile">
-          <span className="kpi-icon" style={{ background: '#e6f7f1', color: '#059669' }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+      {/* Cinematic Floating Tab — How it works & Security Experience */}
+      <button type="button" className="cinematic-guide-tab" onClick={() => setGuideOpen(true)}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 13 }}>
+          <span
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: 14,
+              background: 'rgba(110, 231, 183, 0.16)',
+              border: '1px solid rgba(110, 231, 183, 0.32)',
+              color: '#6ee7b7',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="m9 12 2 2 4-4" />
             </svg>
           </span>
-          <div className="kpi-label">Receita de taxas</div>
-          <div className="kpi-value">{money(initialSummary?.feeRevenueCents ?? 0)}</div>
-        </Link>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 700, color: '#6ee7b7', letterSpacing: 0.4, textTransform: 'uppercase' }}>
+              Seguro e transparente
+            </div>
+            <div style={{ fontSize: 15.5, fontWeight: 800, marginTop: 2 }}>
+              Como funciona o PixCard
+            </div>
+            <div style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.78)', marginTop: 2 }}>
+              Veja em 4 passos como protegemos seu presente
+            </div>
+          </div>
+        </div>
+        <span
+          style={{
+            width: 32,
+            height: 32,
+            borderRadius: 999,
+            background: 'rgba(255,255,255,0.14)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </span>
+      </button>
 
-        <Link href="/painel" className="kpi-tile">
-          <span className="kpi-icon" style={{ background: '#edf6ff', color: '#0284c7' }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <path d="M14 2v6h6" />
-            </svg>
-          </span>
-          <div className="kpi-label">NFS-e emitidas</div>
-          <div className="kpi-value">{hideValues ? '••' : `${initialSummary?.nfseCount ?? 0} notas`}</div>
-        </Link>
-      </div>
+      {/* Dedicated Cinematic Modal explaining How It Works & Security */}
+      {guideOpen && (
+        <div
+          className="guide-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Como funciona e segurança do PixCard"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setGuideOpen(false);
+          }}
+        >
+          <div className="guide-sheet">
+            <div className="guide-sheet-hero">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <span
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 9,
+                      background: 'rgba(110, 231, 183, 0.16)',
+                      border: '1px solid rgba(110, 231, 183, 0.35)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6ee7b7" strokeWidth="2.3">
+                      <path d="M12 2 22 12 12 22 2 12 12 2Z" />
+                    </svg>
+                  </span>
+                  <strong style={{ fontSize: 14, letterSpacing: 0.2 }}>Segurança PixCard</strong>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Fechar"
+                  onClick={() => setGuideOpen(false)}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: 999,
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    background: 'rgba(255,255,255,0.1)',
+                    color: '#ffffff',
+                    fontSize: 17,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
+                Seu presente via Pix, protegido do envio ao resgate
+              </h2>
+              <p style={{ margin: '8px 0 0', fontSize: 13.5, color: 'rgba(255,255,255,0.82)', lineHeight: 1.45 }}>
+                Operação simples, transparente e com trava de titularidade no CPF de quem recebe.
+              </p>
+            </div>
 
-      <div style={{ marginTop: 14 }}>
-        <button type="button" className="action-tile" onClick={() => setGuideOpen((v) => !v)}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span className="kpi-icon" style={{ background: '#e6f7f1', color: '#059669', flexShrink: 0 }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </svg>
-            </span>
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 750 }}>Segurança PixCard</div>
-              <div style={{ fontSize: 12.5, color: '#6c827d', marginTop: 2 }}>
-                Taxa por fora, trava DICT CPF e estorno em 30 dias
+            <div style={{ padding: 18, display: 'grid', gap: 10 }}>
+              <div className="guide-step-card">
+                <span className="guide-step-num">1</span>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 750, color: '#0f1f1d' }}>Escolha e personalize</div>
+                  <div style={{ fontSize: 12.5, color: '#425955', marginTop: 2, lineHeight: 1.45 }}>
+                    Defina o valor líquido, escolha um cartão (ou personalize com cor, foto e mensagem) e pague o Pix com a taxa transparente por fora.
+                  </div>
+                </div>
+              </div>
+
+              <div className="guide-step-card">
+                <span className="guide-step-num">2</span>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 750, color: '#0f1f1d' }}>Envio automático pelo WhatsApp</div>
+                  <div style={{ fontSize: 12.5, color: '#425955', marginTop: 2, lineHeight: 1.45 }}>
+                    Assim que o Pix confirma — ou na data que você agendar — o presenteado recebe o cartão personalizado e o link seguro no WhatsApp.
+                  </div>
+                </div>
+              </div>
+
+              <div className="guide-step-card">
+                <span className="guide-step-num">3</span>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 750, color: '#0f1f1d' }}>Resgate blindado no CPF</div>
+                  <div style={{ fontSize: 12.5, color: '#425955', marginTop: 2, lineHeight: 1.45 }}>
+                    Quem recebe confirma nome, CPF, código de 6 dígitos no WhatsApp e informa a chave Pix. O pagamento só é liberado se a chave pertencer ao mesmo CPF.
+                  </div>
+                </div>
+              </div>
+
+              <div className="guide-step-card">
+                <span className="guide-step-num">4</span>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 750, color: '#0f1f1d' }}>Garantia de 30 dias</div>
+                  <div style={{ fontSize: 12.5, color: '#425955', marginTop: 2, lineHeight: 1.45 }}>
+                    Se o presente não for resgatado em até 30 dias, o valor integral volta automaticamente via Pix para quem comprou.
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gap: 8, marginTop: 6 }}>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => {
+                    setGuideOpen(false);
+                    openSection('aniversario');
+                  }}
+                >
+                  Enviar meu primeiro PixCard →
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => setGuideOpen(false)}>
+                  Fechar
+                </button>
               </div>
             </div>
           </div>
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#0f1f1d"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{ transform: guideOpen ? 'rotate(90deg)' : 'none', flexShrink: 0 }}
-          >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </button>
-
-        {guideOpen && (
-          <div className="surface-card" style={{ marginTop: 8, display: 'grid', gap: 8, fontSize: 13.5, color: '#425955', lineHeight: 1.5 }}>
-            <div><strong style={{ color: '#0f1f1d' }}>• 100% líquido:</strong> o presenteado recebe exatamente o valor escolhido; a taxa é cobrada à parte.</div>
-            <div><strong style={{ color: '#0f1f1d' }}>• Trava DICT CPF:</strong> o saque só é liberado se a chave Pix pertencer ao CPF do presenteado.</div>
-            <div><strong style={{ color: '#0f1f1d' }}>• Garantia 30 dias:</strong> vales não resgatados voltam automaticamente para o comprador.</div>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
     </main>
   );
 }

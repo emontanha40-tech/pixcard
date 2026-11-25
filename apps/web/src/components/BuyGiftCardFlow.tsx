@@ -4,9 +4,13 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  buildIasdAwardMessage,
   DEFAULT_PLATFORM_FEE_CENTS,
   GIFT_CARD_THEMES,
   GIFT_NET_PRESETS_CENTS,
+  IASD_AWARD_OCCASIONS,
+  IASD_DEPARTMENTS,
+  IASD_ROLES,
   type GiftCardThemeId,
 } from '@pixcard/core/browser';
 
@@ -82,10 +86,16 @@ export function BuyGiftCardFlow({
   const [guideOpen, setGuideOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState<0 | 1 | 2 | 3>(0);
 
+  // Gift mode: standard or IASD Department/Role award
+  const [sendMode, setSendMode] = useState<'pessoal' | 'iasd'>('pessoal');
+  const [iasdDeptId, setIasdDeptId] = useState<string>('escola_sabatina');
+  const [iasdRoleId, setIasdRoleId] = useState<string>('prof_es_adultos');
+  const [iasdOccasionId, setIasdOccasionId] = useState<string>('destaque_escola_sabatina');
+
   const [netAmountCents, setNetAmountCents] = useState<number>(GIFT_NET_PRESETS_CENTS[0]);
   const [customReais, setCustomReais] = useState<string>('');
   const [themeId, setThemeId] = useState<GiftCardThemeId>('aniversario');
-  const [personalMessage, setPersonalMessage] = useState<string>('Que seu dia seja incrível! Aproveite como quiser.');
+  const [personalMessage, setPersonalMessage] = useState<string>('Que seu dia seja especial. Aproveite como preferir.');
   const [recipientName, setRecipientName] = useState<string>('');
   const [recipientCpf, setRecipientCpf] = useState<string>('');
   const [recipientWhatsapp, setRecipientWhatsapp] = useState<string>('');
@@ -101,9 +111,33 @@ export function BuyGiftCardFlow({
   const [order, setOrder] = useState<CreatedOrderView | null>(null);
   const [copied, setCopied] = useState(false);
 
+  function activateIasdPreset(deptId: string, roleId: string, occasionId: string) {
+    setSendMode('iasd');
+    setIasdDeptId(deptId);
+    setIasdRoleId(roleId);
+    setIasdOccasionId(occasionId);
+    setThemeId('bencao');
+    setPersonalMessage(
+      buildIasdAwardMessage({ departmentId: deptId, roleId, occasionId }),
+    );
+    setWizardStep(1);
+  }
+
   useEffect(() => {
+    const modo = searchParams.get('modo');
+    const dept = searchParams.get('depto');
+    const cargo = searchParams.get('cargo');
     const temaParam = searchParams.get('tema');
     const novoParam = searchParams.get('novo');
+
+    if (modo === 'iasd') {
+      const d = dept && IASD_DEPARTMENTS.some((x) => x.id === dept) ? dept : 'escola_sabatina';
+      const r = cargo && IASD_ROLES.some((x) => x.id === cargo) ? cargo : 'lider_depto';
+      const occ = d === 'escola_sabatina' ? 'destaque_escola_sabatina' : 'premiacao_lideranca';
+      activateIasdPreset(d, r, occ);
+      return;
+    }
+
     if (temaParam && GIFT_CARD_THEMES.some((t) => t.id === temaParam)) {
       setThemeId(temaParam as GiftCardThemeId);
     }
@@ -222,8 +256,9 @@ export function BuyGiftCardFlow({
         <div className="topbar">
           <div className="brand-lockup">
             <span className="brand-mark">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3">
-                <path d="M12 2 22 12 12 22 2 12 12 2Z" />
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <path d="M3 10h18" />
               </svg>
             </span>
             <div>
@@ -232,35 +267,35 @@ export function BuyGiftCardFlow({
             </div>
           </div>
           <span
-            className="badge-soft"
+            className="badge-matte"
             style={{
-              background: isPaid ? '#e6f7f1' : '#fff8e6',
-              color: isPaid ? '#065f46' : '#b45309',
+              background: isPaid ? '#eef3f0' : '#f4f4f5',
+              color: isPaid ? '#1b3b2f' : '#3f3f46',
             }}
           >
-            {isPaid ? 'Pago ✓' : 'Aguardando Pix'}
+            {isPaid ? 'Pago' : 'Aguardando Pix'}
           </span>
         </div>
 
         <div className="surface-card" style={{ display: 'grid', gap: 14 }}>
           <div className="summary-list">
             <div className="summary-row">
-              <span style={{ fontSize: 14.5, color: '#425955' }}>Valor do presente</span>
-              <strong style={{ fontSize: 15.5 }}>{formatBrl(order.pricing.netAmountCents)}</strong>
+              <span style={{ fontSize: 14, color: '#3f3f46' }}>Valor do presente</span>
+              <strong>{formatBrl(order.pricing.netAmountCents)}</strong>
             </div>
             <div className="summary-row">
-              <span style={{ fontSize: 14.5, color: '#425955' }}>Taxa por fora (NFS-e)</span>
-              <strong style={{ fontSize: 15, color: '#425955' }}>{formatBrl(order.pricing.feeCents)}</strong>
+              <span style={{ fontSize: 14, color: '#3f3f46' }}>Taxa por fora (NFS-e)</span>
+              <strong style={{ color: '#3f3f46' }}>{formatBrl(order.pricing.feeCents)}</strong>
             </div>
-            <div className="summary-row" style={{ background: '#f5fbf8' }}>
-              <strong style={{ fontSize: 15.5 }}>Total no Pix</strong>
-              <strong style={{ fontSize: 17, color: '#059669' }}>{formatBrl(order.pricing.grossAmountCents)}</strong>
+            <div className="summary-row" style={{ background: '#f8f8f9' }}>
+              <strong>Total no Pix</strong>
+              <strong style={{ color: '#1b3b2f' }}>{formatBrl(order.pricing.grossAmountCents)}</strong>
             </div>
           </div>
 
           {!isPaid && order.pix.qrCodePayload && (
             <div style={{ display: 'grid', gap: 10 }}>
-              <label className="clean-label" style={{ marginBottom: 0 }}>Código Pix Copia e Cola</label>
+              <label className="clean-label" style={{ marginBottom: 0 }}>Pix Copia e Cola</label>
               <input readOnly value={order.pix.qrCodePayload} className="clean-input" style={{ fontSize: 13 }} />
               <button
                 type="button"
@@ -271,17 +306,16 @@ export function BuyGiftCardFlow({
                   setTimeout(() => setCopied(false), 2000);
                 }}
               >
-                {copied ? 'Código Pix copiado!' : 'Copiar código Pix'}
+                {copied ? 'Código copiado' : 'Copiar código Pix'}
               </button>
               {adapterMode === 'mock' && (
                 <button
                   type="button"
                   disabled={simulating}
                   onClick={handleSimulateMockPayment}
-                  className="btn-secondary"
-                  style={{ borderColor: '#059669', color: '#065f46' }}
+                  className="btn-accent"
                 >
-                  {simulating ? 'Confirmando...' : 'Simular pagamento Pix (Demo)'}
+                  {simulating ? 'Confirmando...' : 'Simular pagamento Pix'}
                 </button>
               )}
             </div>
@@ -292,13 +326,13 @@ export function BuyGiftCardFlow({
               <div className="summary-row">
                 <div>
                   <div style={{ fontSize: 14.5, fontWeight: 700 }}>{gift.recipientMasked.name}</div>
-                  <div style={{ fontSize: 12.5, color: '#6c827d', marginTop: 2 }}>
+                  <div style={{ fontSize: 12.5, color: '#71717a', marginTop: 2 }}>
                     CPF {gift.recipientMasked.cpf} • {gift.recipientMasked.whatsapp}
                   </div>
                 </div>
               </div>
               <div className="summary-row">
-                <span style={{ fontSize: 13.5, color: '#425955' }}>
+                <span style={{ fontSize: 13.5, color: '#3f3f46' }}>
                   {gift.dispatchedAt
                     ? 'Cartão enviado no WhatsApp do presenteado'
                     : gift.status === 'PAID_SCHEDULED'
@@ -314,10 +348,10 @@ export function BuyGiftCardFlow({
           {gift?.mockUnboxingPath && isPaid && (
             <Link
               href={gift.mockUnboxingPath}
-              className="btn-primary"
+              className="btn-accent"
               style={{ textAlign: 'center', textDecoration: 'none', display: 'block' }}
             >
-              Abrir Cartão Digital (Unboxing) →
+              Abrir Cartão Digital →
             </Link>
           )}
 
@@ -338,14 +372,14 @@ export function BuyGiftCardFlow({
     );
   }
 
-  // WIZARD MODE (3 Quick Steps)
+  // WIZARD MODE (3 Steady Steps)
   if (wizardStep > 0) {
     return (
       <main>
         <div className="topbar" style={{ marginBottom: 14 }}>
           <button
             type="button"
-            className="icon-circle-btn"
+            className="icon-btn"
             aria-label="Voltar"
             onClick={() => {
               setErrorMessage(null);
@@ -357,42 +391,42 @@ export function BuyGiftCardFlow({
               }
             }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
               <path d="m15 18-6-6 6-6" />
             </svg>
           </button>
-          <span style={{ fontSize: 15, fontWeight: 750 }}>
-            {wizardStep === 1 ? '1/3 • Valor e tema' : wizardStep === 2 ? '2/3 • Quem recebe' : '3/3 • Finalizar Pix'}
+          <span style={{ fontSize: 14.5, fontWeight: 700 }}>
+            {wizardStep === 1 ? 'Passo 1 de 3 • Cartão' : wizardStep === 2 ? 'Passo 2 de 3 • Presenteado' : 'Passo 3 de 3 • Pagamento'}
           </span>
-          <span style={{ width: 38 }} />
+          <span style={{ width: 36 }} />
         </div>
 
-        <div className="step-dots" style={{ marginBottom: 16 }}>
+        <div className="step-dots" style={{ marginBottom: 14 }}>
           <div className="step-dot" data-done={wizardStep > 1} data-active={wizardStep === 1} />
           <div className="step-dot" data-done={wizardStep > 2} data-active={wizardStep === 2} />
           <div className="step-dot" data-active={wizardStep === 3} />
         </div>
 
-        {/* Live Card Preview */}
+        {/* Matte Solid Card Preview */}
         <div
           style={{
-            borderRadius: 22,
-            padding: 20,
+            borderRadius: 16,
+            padding: 18,
             background: selectedTheme.gradient,
             color: '#ffffff',
             marginBottom: 14,
-            boxShadow: '0 12px 26px rgba(11, 46, 42, 0.16)',
+            border: '1px solid #27272a',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
             <strong>PixCard</strong>
-            <span style={{ background: 'rgba(0,0,0,0.22)', padding: '3px 10px', borderRadius: 999 }}>{selectedTheme.badge}</span>
+            <span style={{ color: selectedTheme.accentColor, fontWeight: 600 }}>{selectedTheme.badge}</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 14 }}>
-            <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: '-0.02em' }}>{formatBrl(netAmountCents)}</div>
-            <div style={{ fontSize: 12.5, opacity: 0.92 }}>100% líquido via Pix</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 12 }}>
+            <div style={{ fontSize: 28, fontWeight: 800 }}>{formatBrl(netAmountCents)}</div>
+            <div style={{ fontSize: 12, color: '#d4d4d8' }}>Líquido via Pix</div>
           </div>
-          <div style={{ fontSize: 13, opacity: 0.94, marginTop: 8, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div style={{ fontSize: 12.5, color: '#e4e4e7', marginTop: 8, lineHeight: 1.4 }}>
             Para <strong>{recipientName.trim() || 'Presenteado'}</strong> — “{personalMessage || selectedTheme.tagline}”
           </div>
         </div>
@@ -400,9 +434,128 @@ export function BuyGiftCardFlow({
         <form onSubmit={handleCreateOrder} className="surface-card" style={{ display: 'grid', gap: 14 }}>
           {wizardStep === 1 && (
             <>
+              <div className="seg-control">
+                <button
+                  type="button"
+                  className="seg-btn"
+                  data-active={sendMode === 'pessoal'}
+                  onClick={() => setSendMode('pessoal')}
+                >
+                  Presente Comum
+                </button>
+                <button
+                  type="button"
+                  className="seg-btn"
+                  data-active={sendMode === 'iasd'}
+                  onClick={() => {
+                    setSendMode('iasd');
+                    setThemeId('bencao');
+                    setPersonalMessage(
+                      buildIasdAwardMessage({
+                        departmentId: iasdDeptId,
+                        roleId: iasdRoleId,
+                        occasionId: iasdOccasionId,
+                      }),
+                    );
+                  }}
+                >
+                  Igreja Adventista
+                </button>
+              </div>
+
+              {sendMode === 'iasd' && (
+                <div style={{ display: 'grid', gap: 10, padding: 12, borderRadius: 12, background: '#f8f8f9', border: '1px solid #e4e4e7' }}>
+                  <div>
+                    <label className="clean-label">Departamento da IASD</label>
+                    <select
+                      className="clean-select"
+                      value={iasdDeptId}
+                      onChange={(e) => {
+                        const nextDept = e.target.value;
+                        setIasdDeptId(nextDept);
+                        setPersonalMessage(
+                          buildIasdAwardMessage({
+                            departmentId: nextDept,
+                            roleId: iasdRoleId,
+                            occasionId: iasdOccasionId,
+                          }),
+                        );
+                      }}
+                    >
+                      {IASD_DEPARTMENTS.map((d) => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="clean-label">Cargo / Função (Líderes e Prof. Escola Sabatina)</label>
+                    <select
+                      className="clean-select"
+                      value={iasdRoleId}
+                      onChange={(e) => {
+                        const nextRole = e.target.value;
+                        setIasdRoleId(nextRole);
+                        setPersonalMessage(
+                          buildIasdAwardMessage({
+                            departmentId: iasdDeptId,
+                            roleId: nextRole,
+                            occasionId: iasdOccasionId,
+                          }),
+                        );
+                      }}
+                    >
+                      <optgroup label="Escola Sabatina (Professores e Direção)">
+                        {IASD_ROLES.filter((r) => r.group === 'escola_sabatina').map((r) => (
+                          <option key={r.id} value={r.id}>{r.name}</option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Líderes de Departamentos e Clubes">
+                        {IASD_ROLES.filter((r) => r.group === 'lideranca_depto').map((r) => (
+                          <option key={r.id} value={r.id}>{r.name}</option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Oficiais da Igreja">
+                        {IASD_ROLES.filter((r) => r.group === 'oficiais').map((r) => (
+                          <option key={r.id} value={r.id}>{r.name}</option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Equipe e Voluntários">
+                        {IASD_ROLES.filter((r) => r.group === 'equipe').map((r) => (
+                          <option key={r.id} value={r.id}>{r.name}</option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="clean-label">Motivo da Premiação</label>
+                    <select
+                      className="clean-select"
+                      value={iasdOccasionId}
+                      onChange={(e) => {
+                        const nextOcc = e.target.value;
+                        setIasdOccasionId(nextOcc);
+                        setPersonalMessage(
+                          buildIasdAwardMessage({
+                            departmentId: iasdDeptId,
+                            roleId: iasdRoleId,
+                            occasionId: nextOcc,
+                          }),
+                        );
+                      }}
+                    >
+                      {IASD_AWARD_OCCASIONS.map((o) => (
+                        <option key={o.id} value={o.id}>{o.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
               <div>
-                <label className="clean-label">Quanto o presenteado vai receber</label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                <label className="clean-label">Valor líquido do presente</label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
                   {GIFT_NET_PRESETS_CENTS.map((preset) => {
                     const active = netAmountCents === preset && customReais === '';
                     return (
@@ -411,7 +564,6 @@ export function BuyGiftCardFlow({
                         type="button"
                         className="pill-choice"
                         data-active={active}
-                        style={{ padding: '10px 4px', fontSize: 13.5 }}
                         onClick={() => {
                           setCustomReais('');
                           setNetAmountCents(preset);
@@ -425,7 +577,7 @@ export function BuyGiftCardFlow({
               </div>
 
               <div>
-                <label className="clean-label">Ou digite outro valor (R$ 20 a R$ 10.000)</label>
+                <label className="clean-label">Ou outro valor em reais (R$ 20 a R$ 10.000)</label>
                 <input
                   type="number"
                   min={20}
@@ -445,8 +597,8 @@ export function BuyGiftCardFlow({
               </div>
 
               <div>
-                <label className="clean-label">Escolha o tema</label>
-                <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+                <label className="clean-label">Estilo do cartão (tons fechados)</label>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
                   {GIFT_CARD_THEMES.map((theme) => {
                     const active = theme.id === themeId;
                     return (
@@ -455,18 +607,17 @@ export function BuyGiftCardFlow({
                         type="button"
                         onClick={() => setThemeId(theme.id)}
                         style={{
-                          flex: '0 0 112px',
-                          padding: 10,
-                          borderRadius: 14,
+                          padding: '10px 12px',
+                          borderRadius: 10,
                           background: theme.gradient,
-                          color: '#fff',
-                          border: active ? '2.5px solid #0b2e2a' : '2px solid transparent',
+                          color: '#ffffff',
+                          border: active ? '2px solid #18181b' : '1px solid #3f3f46',
                           textAlign: 'left',
                           cursor: 'pointer',
                         }}
                       >
-                        <div style={{ fontSize: 10, opacity: 0.9 }}>{theme.badge}</div>
-                        <div style={{ fontSize: 12.5, fontWeight: 700, marginTop: 4 }}>{theme.name}</div>
+                        <div style={{ fontSize: 10.5, color: theme.accentColor }}>{theme.badge}</div>
+                        <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2 }}>{theme.name}</div>
                       </button>
                     );
                   })}
@@ -476,7 +627,7 @@ export function BuyGiftCardFlow({
               <div>
                 <label className="clean-label">Mensagem no cartão</label>
                 <textarea
-                  rows={2}
+                  rows={3}
                   maxLength={240}
                   value={personalMessage}
                   onChange={(e) => setPersonalMessage(e.target.value)}
@@ -504,7 +655,7 @@ export function BuyGiftCardFlow({
                 />
               </div>
               <div>
-                <label className="clean-label">CPF do presenteado (trava de titularidade)</label>
+                <label className="clean-label">CPF do presenteado (trava DICT)</label>
                 <input
                   required
                   inputMode="numeric"
@@ -525,14 +676,14 @@ export function BuyGiftCardFlow({
                   className="clean-input"
                 />
               </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, color: '#425955', cursor: 'pointer' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, color: '#3f3f46', cursor: 'pointer' }}>
                 <input
                   type="checkbox"
                   checked={scheduleEnabled}
                   onChange={(e) => setScheduleEnabled(e.target.checked)}
                   style={{ width: 18, height: 18 }}
                 />
-                Agendar envio para uma data futura
+                Agendar envio para data futura
               </label>
               {scheduleEnabled && (
                 <input
@@ -568,7 +719,7 @@ export function BuyGiftCardFlow({
           {wizardStep === 3 && (
             <>
               <div>
-                <label className="clean-label">Seu nome completo</label>
+                <label className="clean-label">Seu nome completo (comprador / igreja)</label>
                 <input
                   required
                   placeholder="Ex.: Eduardo Montanha"
@@ -604,22 +755,22 @@ export function BuyGiftCardFlow({
 
               <div className="summary-list">
                 <div className="summary-row" style={{ padding: '12px 14px' }}>
-                  <span style={{ fontSize: 14, color: '#425955' }}>Presente líquido</span>
+                  <span style={{ fontSize: 14, color: '#3f3f46' }}>Presente líquido</span>
                   <strong>{formatBrl(netAmountCents)}</strong>
                 </div>
                 <div className="summary-row" style={{ padding: '12px 14px' }}>
-                  <span style={{ fontSize: 14, color: '#425955' }}>Taxa por fora (NFS-e)</span>
-                  <strong style={{ color: '#425955' }}>{formatBrl(feeCents)}</strong>
+                  <span style={{ fontSize: 14, color: '#3f3f46' }}>Taxa por fora (NFS-e)</span>
+                  <strong style={{ color: '#3f3f46' }}>{formatBrl(feeCents)}</strong>
                 </div>
-                <div className="summary-row" style={{ padding: '12px 14px', background: '#f5fbf8' }}>
+                <div className="summary-row" style={{ padding: '12px 14px', background: '#f8f8f9' }}>
                   <strong>Total no Pix</strong>
-                  <strong style={{ color: '#059669' }}>{formatBrl(grossAmountCents)}</strong>
+                  <strong style={{ color: '#1b3b2f' }}>{formatBrl(grossAmountCents)}</strong>
                 </div>
               </div>
 
               {errorMessage && <div className="error-box">{errorMessage}</div>}
 
-              <button type="submit" disabled={submitting} className="btn-primary">
+              <button type="submit" disabled={submitting} className="btn-accent">
                 {submitting ? 'Gerando Pix...' : `Gerar Pix de ${formatBrl(grossAmountCents)}`}
               </button>
             </>
@@ -629,43 +780,43 @@ export function BuyGiftCardFlow({
     );
   }
 
-  // HOME — ORIGINAL PIXCARD IDENTITY (Clean, Modern, Practical)
+  // HOME — SOBRIO, FOSCO, FIXO NA TELA (ZERO MOVIMENTO, ZERO BRILHO)
   return (
     <main>
-      {/* Own PixCard Brand Topbar */}
       <header className="topbar">
         <div className="brand-lockup">
           <span className="brand-mark">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3">
-              <path d="M12 2 22 12 12 22 2 12 12 2Z" />
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="M3 10h18" />
             </svg>
           </span>
           <div>
             <div className="brand-name">PixCard</div>
-            <div className="brand-tag">Presentes digitais via Pix</div>
+            <div className="brand-tag">Presentes e Premiações via Pix</div>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="icon-circle-btn" aria-label="Atualizar" onClick={() => router.refresh()}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <button type="button" className="icon-btn" aria-label="Atualizar" onClick={() => router.refresh()}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 12a9 9 0 1 1-2.64-6.36" />
               <path d="M21 3v6h-6" />
             </svg>
           </button>
           <button
             type="button"
-            className="icon-circle-btn"
+            className="icon-btn"
             aria-label={hideValues ? 'Mostrar valores' : 'Ocultar valores'}
             onClick={() => setHideValues((v) => !v)}
           >
             {hideValues ? (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
                 <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
                 <line x1="1" y1="1" x2="23" y2="23" />
               </svg>
             ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                 <circle cx="12" cy="12" r="3" />
               </svg>
@@ -674,43 +825,47 @@ export function BuyGiftCardFlow({
         </div>
       </header>
 
-      {/* Original PixCard Emerald Hero */}
-      <section className="hero-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, opacity: 0.88 }}>
+      {/* Solid Matte Closed-Color Primary Card */}
+      <section className="solid-hero-card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#a1a1aa' }}>
           <span>Saldo em custódia</span>
-          <span style={{ background: 'rgba(255,255,255,0.14)', padding: '3px 10px', borderRadius: 999, fontWeight: 700 }}>
-            Trava CPF ativa
-          </span>
+          <span style={{ color: '#e4e4e7', fontWeight: 600 }}>Trava CPF ativa</span>
         </div>
-        <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: '-0.03em', margin: '8px 0 4px', fontVariantNumeric: 'tabular-nums' }}>
+        <div style={{ fontSize: 32, fontWeight: 800, letterSpacing: '-0.02em', margin: '8px 0 4px', fontVariantNumeric: 'tabular-nums' }}>
           {money(initialSummary?.custodyCents ?? 0)}
         </div>
-        <div style={{ fontSize: 13, opacity: 0.85, marginBottom: 18 }}>
+        <div style={{ fontSize: 13, color: '#d4d4d8', marginBottom: 16 }}>
           {hideValues ? '•• cartões ativos' : `${initialSummary?.activeCardsCount ?? 0} cartões prontos para resgate`}
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
-          <button type="button" className="hero-btn-light" onClick={() => setWizardStep(1)}>
-            <span>Novo presente</span>
-            <span>→</span>
+          <button
+            type="button"
+            className="hero-btn-light"
+            onClick={() => {
+              setSendMode('pessoal');
+              setWizardStep(1);
+            }}
+          >
+            Novo presente
           </button>
-          <Link href="/lotes" className="hero-btn-ghost">
-            Lotes CSV
+          <Link href="/lotes" className="hero-btn-outline">
+            Igreja &amp; Lotes
           </Link>
         </div>
       </section>
 
-      {/* Quick 1-tap Value Picker */}
+      {/* Fixed 4-column Value Grid (no horizontal scroll) */}
       <div className="section-header">
-        <h2 className="section-title">Enviar em 1 toque</h2>
+        <h2 className="section-title">Envio rápido</h2>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
         {GIFT_NET_PRESETS_CENTS.map((preset) => (
           <button
             key={preset}
             type="button"
             className="pill-choice"
-            style={{ padding: '12px 4px', fontSize: 14 }}
             onClick={() => {
+              setSendMode('pessoal');
               setCustomReais('');
               setNetAmountCents(preset);
               setWizardStep(1);
@@ -721,107 +876,92 @@ export function BuyGiftCardFlow({
         ))}
       </div>
 
-      {/* Horizontal Gift Card Themes Strip */}
+      {/* Dedicated IASD Section on Home (Fixed Vertical Tiles) */}
       <div className="section-header">
-        <h2 className="section-title">Temas de presente</h2>
-        <Link href="/lotes" style={{ fontSize: 13, fontWeight: 700, color: '#059669', textDecoration: 'none' }}>
-          Ver todos
+        <h2 className="section-title">Igreja Adventista (IASD)</h2>
+        <Link href="/lotes" style={{ fontSize: 13, fontWeight: 700, color: '#1b3b2f', textDecoration: 'none' }}>
+          Ver todos os Dptos
         </Link>
       </div>
-      <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingBottom: 4 }}>
-        {GIFT_CARD_THEMES.map((theme) => (
-          <button
-            key={theme.id}
-            type="button"
-            onClick={() => {
-              setThemeId(theme.id);
-              setWizardStep(1);
-            }}
-            style={{
-              flex: '0 0 142px',
-              padding: 14,
-              borderRadius: 18,
-              background: theme.gradient,
-              color: '#ffffff',
-              border: 'none',
-              textAlign: 'left',
-              cursor: 'pointer',
-              boxShadow: '0 6px 16px rgba(11, 46, 42, 0.1)',
-            }}
-          >
-            <div style={{ fontSize: 10.5, opacity: 0.9 }}>{theme.badge}</div>
-            <div style={{ fontSize: 14, fontWeight: 800, marginTop: 14 }}>{theme.name}</div>
-            <div style={{ fontSize: 11.5, opacity: 0.88, marginTop: 3 }}>Enviar →</div>
-          </button>
-        ))}
+      <div style={{ display: 'grid', gap: 8 }}>
+        <button
+          type="button"
+          className="action-tile"
+          onClick={() => activateIasdPreset('escola_sabatina', 'prof_es_adultos', 'destaque_escola_sabatina')}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span className="tile-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              </svg>
+            </span>
+            <div>
+              <div style={{ fontSize: 14.5, fontWeight: 700 }}>Premiar Professor da Escola Sabatina</div>
+              <div style={{ fontSize: 12.5, color: '#71717a', marginTop: 2 }}>Adultos, Jovens, Adolescentes e Infantil</div>
+            </div>
+          </div>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#18181b" strokeWidth="2">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          className="action-tile"
+          onClick={() => activateIasdPreset('ministerio_pessoal', 'lider_depto', 'premiacao_lideranca')}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span className="tile-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.56 5.82 22 7 14.14l-5-4.87 6.91-1.01L12 2z" />
+              </svg>
+            </span>
+            <div>
+              <div style={{ fontSize: 14.5, fontWeight: 700 }}>Premiar Líder de Departamento</div>
+              <div style={{ fontSize: 12.5, color: '#71717a', marginTop: 2 }}>Todos os 22 departamentos e cargos da IASD</div>
+            </div>
+          </div>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#18181b" strokeWidth="2">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
       </div>
 
-      {/* Original 2-Column Clean KPI Grid */}
+      {/* Fixed 2-Column Account Summary */}
       <div className="section-header">
-        <h2 className="section-title">Resumo da conta</h2>
-        <Link href="/painel" style={{ fontSize: 13, fontWeight: 700, color: '#059669', textDecoration: 'none' }}>
-          Abrir gestão
+        <h2 className="section-title">Resumo</h2>
+        <Link href="/painel" style={{ fontSize: 13, fontWeight: 700, color: '#1b3b2f', textDecoration: 'none' }}>
+          Gestão
         </Link>
       </div>
       <div className="kpi-grid">
         <Link href="/painel" className="kpi-tile">
-          <span className="kpi-icon" style={{ background: '#e6f7f1', color: '#059669' }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-          </span>
           <div className="kpi-label">Receita de taxas</div>
           <div className="kpi-value">{money(initialSummary?.feeRevenueCents ?? 0)}</div>
         </Link>
-
         <Link href="/painel" className="kpi-tile">
-          <span className="kpi-icon" style={{ background: '#edf6ff', color: '#0284c7' }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <path d="M14 2v6h6" />
-            </svg>
-          </span>
           <div className="kpi-label">NFS-e emitidas</div>
           <div className="kpi-value">{hideValues ? '••' : `${initialSummary?.nfseCount ?? 0} notas`}</div>
         </Link>
       </div>
 
-      {/* Expandable PixCard Protection Guide */}
-      <div style={{ marginTop: 14 }}>
+      {/* Security Info */}
+      <div style={{ marginTop: 12 }}>
         <button type="button" className="action-tile" onClick={() => setGuideOpen((v) => !v)}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span className="kpi-icon" style={{ background: '#e6f7f1', color: '#059669', flexShrink: 0 }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </svg>
-            </span>
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 750 }}>Segurança PixCard</div>
-              <div style={{ fontSize: 12.5, color: '#6c827d', marginTop: 2 }}>
-                Taxa por fora, trava DICT CPF e estorno em 30 dias
-              </div>
+          <div>
+            <div style={{ fontSize: 14.5, fontWeight: 700 }}>Regras de segurança PixCard</div>
+            <div style={{ fontSize: 12.5, color: '#71717a', marginTop: 2 }}>
+              Taxa por fora, trava de CPF e estorno em 30 dias
             </div>
           </div>
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="#0f1f1d"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{ transform: guideOpen ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s ease', flexShrink: 0 }}
-          >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
+          <span style={{ fontSize: 14, fontWeight: 700, color: '#3f3f46' }}>{guideOpen ? '−' : '+'}</span>
         </button>
-
         {guideOpen && (
-          <div className="surface-card" style={{ marginTop: 8, display: 'grid', gap: 8, fontSize: 13.5, color: '#425955', lineHeight: 1.5 }}>
-            <div><strong style={{ color: '#0f1f1d' }}>• 100% líquido:</strong> o presenteado recebe exatamente o valor escolhido; a taxa é cobrada à parte.</div>
-            <div><strong style={{ color: '#0f1f1d' }}>• Trava DICT CPF:</strong> o saque só é liberado se a chave Pix pertencer ao CPF do presenteado.</div>
-            <div><strong style={{ color: '#0f1f1d' }}>• Garantia 30 dias:</strong> vales não resgatados voltam automaticamente para o comprador.</div>
+          <div className="surface-card" style={{ marginTop: 8, display: 'grid', gap: 8, fontSize: 13.5, color: '#3f3f46', lineHeight: 1.5 }}>
+            <div><strong style={{ color: '#18181b' }}>• Valor integral:</strong> o presenteado recebe 100% do valor escolhido; a taxa é paga à parte.</div>
+            <div><strong style={{ color: '#18181b' }}>• Trava DICT CPF:</strong> o resgate só ocorre para chave Pix vinculada ao CPF do presenteado.</div>
+            <div><strong style={{ color: '#18181b' }}>• Garantia 30 dias:</strong> vales não resgatados retornam automaticamente ao comprador.</div>
           </div>
         )}
       </div>

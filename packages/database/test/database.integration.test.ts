@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test, { after, before } from 'node:test';
 import {
+  assertCents,
   buildCashInSettledTransaction,
   buildPayoutSettledTransaction,
 } from '@pixcard/core';
@@ -10,18 +11,21 @@ import {
   type DatabasePool,
   IdempotencyRepository,
   LedgerRepository,
+  OrderGiftCardRepository,
   runMigrations,
 } from '../src/index.js';
 
 let pool: DatabasePool;
 let ledgerRepo: LedgerRepository;
 let idempotencyRepo: IdempotencyRepository;
+let orderRepo: OrderGiftCardRepository;
 
 before(async () => {
   pool = createDatabasePool();
   await runMigrations(pool);
   ledgerRepo = new LedgerRepository(pool);
   idempotencyRepo = new IdempotencyRepository(pool);
+  orderRepo = new OrderGiftCardRepository(pool);
 });
 
 after(async () => {
@@ -147,4 +151,69 @@ test('IdempotencyRepository handles concurrent claims atomically', async () => {
   if (!afterComplete.acquired) {
     assert.equal(afterComplete.status, 'COMPLETED');
   }
+});
+
+test('OrderGiftCardRepository settles B2C order atomically with Ledger and rejects duplicate webhooks', async () => {
+  const runId = randomUUID();
+  const custodyBefore = await ledgerRepo.getAccountBalanceCents('LIABILITY_GIFT_CUSTODY');
+  const revenueBefore = await ledgerRepo.getAccountBalanceCents('REVENUE_PLATFORM_FEE');
+
+  const created = await orderRepo.createB2COrderWithGiftCard({
+    idempotencyKey: `ord:${runId}`,
+    buyerName: 'Joao Comprador',
+    buyerDocument: '11144477735',
+    buyerWhatsapp: '+5511999998888',
+    netAmountCents: assertCents(10000),
+    feeCents: assertCents(990),
+    grossAmountCents: assertCents(10990),
+    themeId: 'aniversario',
+    personalMessage: 'Feliz aniversario!',
+    recipientName: 'Maria Presenteada',
+    recipientCpf: '52998224725',
+    recipientWhatsapp: '+5511988887777',
+    scheduledAt: null,
+    providerTxId: `tx_${runId}`,
+    pixQrPayload: `QR_${runId}`,
+  });
+  assert.equal(created.alreadyExisted, false);
+  assert.equal(created.order.status, 'PENDING_PAYMENT');
+  assert.equal(created.order.giftCards.length, 1);
+
+  // Underpayment MUST fail and roll back atomically
+  await assert.rejects(
+    () =>
+      orderRepo.settleOrderCashIn({
+        webhookEventId: `evt_bad_${runId}`,
+        providerTxId: `tx_${runId}`,
+        paidAmountCents: assertCents(10000),
+        paidAt: new Date(),
+        endToEndId: `E2E_BAD_${runId}`,
+      }),
+    /diverges from order totalGrossCents/,
+  );
+
+  // Valid settlement
+  const settled1 = await orderRepo.settleOrderCashIn({
+    webhookEventId: `evt_ok_${runId}`,
+    providerTxId: `tx_${runId}`,
+    paidAmountCents: assertCents(10990),
+    paidAt: new Date(),
+    endToEndId: `E2E_OK_${runId}`,
+  });
+  assert.equal(settled1.alreadyProcessed, false);
+  assert.equal(settled1.order.status, 'PAID');
+  assert.equal(settled1.order.giftCards[0]?.status, 'AVAILABLE');
+
+  // Duplicate webhook replay MUST be idempotent
+  const settled2 = await orderRepo.settleOrderCashIn({
+    webhookEventId: `evt_ok_${runId}`,
+    providerTxId: `tx_${runId}`,
+    paidAmountCents: assertCents(10990),
+    paidAt: new Date(),
+    endToEndId: `E2E_OK_${runId}`,
+  });
+  assert.equal(settled2.alreadyProcessed, true);
+
+  assert.equal(await ledgerRepo.getAccountBalanceCents('LIABILITY_GIFT_CUSTODY'), custodyBefore + 10000);
+  assert.equal(await ledgerRepo.getAccountBalanceCents('REVENUE_PLATFORM_FEE'), revenueBefore + 990);
 });

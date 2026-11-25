@@ -8,14 +8,29 @@ export const PIXCARD_QUEUES = {
   BATCH_CSV: 'pixcard-batch-csv',
 } as const;
 
+export interface WhatsAppDispatchJobData {
+  giftCardId: string;
+  orderId: string;
+}
+
 export interface QueueRuntime {
+  redisUrl: string;
+  prefix: string;
   redis: Redis;
-  queues: Record<keyof typeof PIXCARD_QUEUES, Queue>;
+  queues: {
+    WHATSAPP_DISPATCH: Queue<WhatsAppDispatchJobData>;
+    NFSE_ISSUE: Queue;
+    EXPIRATION_REFUND: Queue;
+    BATCH_CSV: Queue;
+  };
   ping(): Promise<string>;
   close(): Promise<void>;
 }
 
-export function createQueueRuntime(redisUrl = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379'): QueueRuntime {
+export function createQueueRuntime(
+  redisUrl = process.env.REDIS_URL ?? 'redis://127.0.0.1:6379',
+  prefix = process.env.BULLMQ_PREFIX ?? 'pixcard',
+): QueueRuntime {
   const redis = new Redis(redisUrl, {
     maxRetriesPerRequest: null,
     enableReadyCheck: true,
@@ -23,14 +38,25 @@ export function createQueueRuntime(redisUrl = process.env.REDIS_URL ?? 'redis://
   });
 
   const connection = { url: redisUrl };
-  const queues: Record<keyof typeof PIXCARD_QUEUES, Queue> = {
-    WHATSAPP_DISPATCH: new Queue(PIXCARD_QUEUES.WHATSAPP_DISPATCH, { connection }),
-    NFSE_ISSUE: new Queue(PIXCARD_QUEUES.NFSE_ISSUE, { connection }),
-    EXPIRATION_REFUND: new Queue(PIXCARD_QUEUES.EXPIRATION_REFUND, { connection }),
-    BATCH_CSV: new Queue(PIXCARD_QUEUES.BATCH_CSV, { connection }),
+  const queues = {
+    WHATSAPP_DISPATCH: new Queue<WhatsAppDispatchJobData>(PIXCARD_QUEUES.WHATSAPP_DISPATCH, {
+      connection,
+      prefix,
+      defaultJobOptions: {
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 2000 },
+        removeOnComplete: 500,
+        removeOnFail: 500,
+      },
+    }),
+    NFSE_ISSUE: new Queue(PIXCARD_QUEUES.NFSE_ISSUE, { connection, prefix }),
+    EXPIRATION_REFUND: new Queue(PIXCARD_QUEUES.EXPIRATION_REFUND, { connection, prefix }),
+    BATCH_CSV: new Queue(PIXCARD_QUEUES.BATCH_CSV, { connection, prefix }),
   };
 
   return {
+    redisUrl,
+    prefix,
     redis,
     queues,
     async ping() {
@@ -38,7 +64,7 @@ export function createQueueRuntime(redisUrl = process.env.REDIS_URL ?? 'redis://
     },
     async close() {
       await Promise.all(Object.values(queues).map((q) => q.close()));
-      await redis.quit();
+      redis.disconnect();
     },
   };
 }

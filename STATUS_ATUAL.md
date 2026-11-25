@@ -1,51 +1,48 @@
 # STATUS_ATUAL — PixCard
 
 Atualizado em: 2026-11-25
-Fase atual: **Fase 1 concluída e validada no Docker** — pronto para iniciar a **Fase 2**.
+Fase atual: **Fase 2 concluída e validada no Docker** — pronto para iniciar a **Fase 3**.
 
 ---
 
 ## 1. O que foi concluído
 
-### Fase 0 (Fundação e Governança)
-- Repositório Git inicializado na pasta `pixcard` (`main`).
-- Governança fintech, LGPD e arquitetura documentadas identicamente em `AGENTS.md`, `GEMINI.md` e `CLAUDE.md` (incluindo Pix consolidado para lotes B2B/igrejas e mensagem personalizada no cartão).
+### Fase 0 & Fase 1 (Commit `3d8aef2` em `main`)
+- Governança fintech/LGPD replicada identicamente em `AGENTS.md`, `GEMINI.md` e `CLAUDE.md`.
+- Projeto renomeado integralmente para **PixCard** (`pixcard`), monorepo TypeScript (`@pixcard/core`, `@pixcard/database`, `@pixcard/api`, `@pixcard/web`), Docker Compose saudável (`postgres`, `redis`, `api`, `web`), Ledger imutável de partidas dobradas blindado por triggers no PostgreSQL, idempotência atômica e MockAdapters determinísticos.
 
-### Fase 1 (Monorepo, Docker Compose, Schema Base, Ledger Imutável e MockAdapters)
-- **Monorepo TypeScript (`npm` workspaces):** `packages/core`, `packages/database`, `apps/api` (Fastify + BullMQ/Redis) e `apps/web` (Next.js 15).
-- **Docker Compose completo:** `postgres:16-alpine`, `redis:7-alpine`, `api` (porta local `3100`) e `web` (porta local `3101`), todos validados como `healthy`.
-- **Domínio Fintech & LGPD (`packages/core`):**
-  - Valores estritamente em centavos inteiros (`Cents`), bloqueio de floats e cálculo de Taxa por Fora (`10000 + 990 = 10990`).
-  - Validação/normalização de CPF com dígitos verificadores, comparação para trava de titularidade e mascaramento.
-  - Mascaramento/redaction centralizado de PII (CPF, WhatsApp, chave Pix, nome e OTP) aplicado também no logger estruturado Pino da API.
-  - Máquinas de estado explícitas (`GiftCard`, `Order`, `Payout`, `Nfse`, `BatchUpload`) e builders de transações contábeis de partidas dobradas.
-  - **Ports & MockAdapters determinísticos:** `PixCashInPort`, `PixPayoutDictPort` (com simulação de match/divergência de CPF e retry), `NfsePort` (estritamente sobre `serviceFeeCents`) e `WhatsAppPort`.
-- **Banco de Dados (`packages/database`):**
-  - Migration `001_initial_schema.sql` idempotente com plano de contas, `ledger_transactions`, `ledger_entries`, `idempotency_keys`, `orders`, `batch_uploads`, `gift_cards`, `payouts`, `nfse_invoices` e `audit_logs`.
-  - Triggers reais no PostgreSQL proibindo `UPDATE`/`DELETE` nas tabelas append-only (`ledger_transactions`, `ledger_entries`, `audit_logs`) e `CONSTRAINT TRIGGER DEFERRABLE` impedindo commit de transações contábeis desbalanceadas.
-  - `LedgerRepository` (postagem idempotente e balancete global) e `IdempotencyRepository` (claim atômico concorrente).
+### Fase 2 (Compra B2C, Taxa por Fora, Webhook Pix Idempotente, Ledger Atômico e Agendamento WhatsApp)
+- **Domínio (`packages/core`):**
+  - Catálogo de 5 artes temáticas (`aniversario`, `celebracao`, `gratidao`, `metas`, `bencao`), validador de WhatsApp brasileiro em E.164 (`+55DD9XXXXXXXX`) e subpath browser-safe `@pixcard/core/browser`.
+- **Persistência Transacional (`packages/database`):**
+  - `OrderGiftCardRepository` com criação atômica de pedido B2C + cartão-presente (`public_token` criptográfico não-enumerável, idempotência de pedido e auditoria LGPD mascarada).
+  - Liquidação atômica `settleOrderCashIn` usando `SELECT ... FOR UPDATE`, verificação estrita do valor bruto pago, `idempotency_keys` (`pix_cashin_webhook`), atualização de estado (`AVAILABLE` ou `PAID_SCHEDULED`) e postagem simultânea no Ledger de partidas dobradas (custódia do líquido + receita da taxa).
+- **API Fastify & Fila BullMQ (`apps/api`):**
+  - Endpoints `GET /api/v1/themes`, `POST /api/v1/orders/b2c`, `GET /api/v1/orders/:orderId`, `POST /api/v1/webhooks/pix/cash-in` (validação de assinatura em rawBody + idempotência estrita) e helpers locais de simulação exclusivamente em `ADAPTER_MODE=mock`.
+  - Worker BullMQ real (`pixcard-whatsapp-dispatch`) com envio imediato ou agendado com `delay` exato via `WhatsAppPort` e marcação idempotente de `dispatched_at`.
+- **Frontend Next.js (`apps/web`):**
+  - Fluxo interativo completo de compra B2C: presets `R$ 100/150/200/300` ou valor customizado, resumo transparente de **Taxa por Fora**, preview ao vivo da arte + mensagem personalizada, dados do presenteado/comprador, opção de agendamento, tela de Pix Copia-e-Cola com acompanhamento em tempo real e simulação de pagamento em modo mock.
 - **Validação real executada no Docker:**
-  - `12/12` testes automatizados passando (`6` em `@pixcard/core`, `5` de integração real no PostgreSQL em `@pixcard/database`, `1` de integração API + Redis + redaction Pino em `@pixcard/api`).
-  - Smoke tests reais: `GET /health` (`200 OK` com Postgres, Redis e Ledger balanceado), `GET /api/v1/system/invariants` (`200 OK`) e frontend Next.js (`200 OK`).
+  - `16/16` testes automatizados passando (`7` core + `6` database real + `3` API/BullMQ E2E cobrindo envio imediato, webhook duplicado 2x, assinatura inválida 401, agendamento futuro em fila delayed e zero vazamento de PII nos logs).
+  - Typecheck limpo nos 4 workspaces (`@pixcard/core`, `@pixcard/database`, `@pixcard/api`, `@pixcard/web`).
+  - Smoke test ao vivo pelo proxy do Next.js (`POST /api/orders/b2c` -> pagamento Pix 2x -> worker BullMQ disparando WhatsApp -> Ledger balanceado).
 
 ---
 
-## 2. O que falta fazer (Próximo Passo Imediato: Fase 2)
-- **Fase 2 — Compra B2C, Taxa por Fora, Webhook Pix Idempotente e Agendamento:**
-  - Endpoints de criação de pedido B2C (valor líquido, taxa por fora, arte temática, mensagem personalizada, dados do presenteado, agendamento opcional) e cobrança Pix via `PixCashInPort`.
-  - Webhook de liquidação Pix com verificação de assinatura, idempotência estrita e lançamento automático no Ledger (custódia principal + receita de taxa).
-  - Worker BullMQ para disparo imediato ou agendado do link do cartão via `WhatsAppPort`.
-  - Telas em `apps/web` para fluxo de compra B2C, personalização da arte e acompanhamento do pagamento Pix.
-- **Fase 3:** Unboxing interativo, OTP de 6 dígitos no WhatsApp, trava obrigatória de titularidade CPF via DICT e payout líquido idempotente com lock anti-concorrência.
-- **Fase 4:** Worker de NFS-e apenas sobre a taxa, expiração em 30 dias com estorno automático ao comprador e contra-lançamentos imutáveis no Ledger.
-- **Fase 5:** Upload/validação CSV em lote para empresas e igrejas (com Pix consolidado), painel operacional/conciliação contábil e auditoria LGPD/E2E final.
+## 2. O que falta fazer (Próximo Passo Imediato: Fase 3)
+- **Fase 3 — Unboxing Interativo, OTP de 6 Dígitos no WhatsApp, Trava DICT CPF e Payout Líquido Idempotente:**
+  - Tela web interativa `/v/[token]` para abertura do cartão personalizado (unboxing animado com a arte e mensagem).
+  - Validação em etapas: Nome + CPF + código **OTP de 6 dígitos** enviado ao WhatsApp (hash no Redis com TTL curto e limite de tentativas).
+  - Consulta obrigatória ao DICT via `PixPayoutDictPort` com **trava de titularidade CPF** (bloqueia e audita qualquer divergência).
+  - Disparo do **Pix líquido** com chave de idempotência, lock anti-concorrência (`SELECT FOR UPDATE` / Redis) e baixa contábil no Ledger.
+- **Fase 4:** Worker BullMQ de **NFS-e** incidindo exclusivamente sobre a taxa (`990` centavos) + job de expiração em **30 dias** com estorno automático ao comprador e contra-lançamentos imutáveis no Ledger.
+- **Fase 5:** Upload/validação CSV em lote para empresas e igrejas (**Pix consolidado**), painel operacional/conciliação contábil e auditoria LGPD/E2E final.
 
 ---
 
 ## 3. Arquivos Principais Envolvidos
 - Governança: `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `STATUS_ATUAL.md`
-- Infra/Monorepo: `package.json`, `tsconfig.base.json`, `docker-compose.yml`, `Dockerfile.api`, `Dockerfile.web`, `.env.example`
-- Core: `packages/core/src/{money,cpf,pii,state-machines,ledger}.ts`, `packages/core/src/ports/index.ts`, `packages/core/src/adapters/mock/index.ts`, `packages/core/test/core.test.ts`
-- Database: `packages/database/migrations/001_initial_schema.sql`, `packages/database/src/{pool,migrate}.ts`, `packages/database/src/repositories/{ledger,idempotency}.repository.ts`, `packages/database/test/database.integration.test.ts`
-- API: `apps/api/src/{index,server,adapters,queue}.ts`, `apps/api/test/api.integration.test.ts`
-- Web: `apps/web/src/app/{layout,page}.tsx`, `apps/web/next.config.ts`
+- Core: `packages/core/src/{themes,phone,browser,money,cpf,pii,ledger}.ts`, `packages/core/test/core.test.ts`
+- Database: `packages/database/src/repositories/{ledger,order-gift-card,idempotency}.repository.ts`, `packages/database/test/database.integration.test.ts`
+- API & Workers: `apps/api/src/{server,queue}.ts`, `apps/api/src/routes/orders.routes.ts`, `apps/api/src/workers/whatsapp-dispatch.worker.ts`, `apps/api/test/api.integration.test.ts`
+- Web: `apps/web/src/app/page.tsx`, `apps/web/src/components/BuyGiftCardFlow.tsx`, `apps/web/src/app/api/{orders/b2c,orders/[orderId],mock/simulate-payment}/route.ts`

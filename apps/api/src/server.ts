@@ -9,15 +9,19 @@ import {
   type DatabasePool,
   getLatestMigrationVersion,
   LedgerRepository,
+  OrderGiftCardRepository,
 } from '@pixcard/database';
 import { createExternalAdapters, type ExternalAdapters } from './adapters.js';
-import { createQueueRuntime, type QueueRuntime, PIXCARD_QUEUES } from './queue.js';
+import { createQueueRuntime, PIXCARD_QUEUES, type QueueRuntime } from './queue.js';
+import { registerOrderRoutes } from './routes/orders.routes.js';
+import { createWhatsAppDispatchWorker } from './workers/whatsapp-dispatch.worker.js';
 
 export interface AppServerOptions {
   pool?: DatabasePool;
   queueRuntime?: QueueRuntime;
   adapters?: ExternalAdapters;
   loggerStream?: NodeJS.WritableStream;
+  startWorkers?: boolean;
 }
 
 export function buildServer(options: AppServerOptions = {}): FastifyInstance {
@@ -25,6 +29,7 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
   const queueRuntime = options.queueRuntime ?? createQueueRuntime();
   const adapters = options.adapters ?? createExternalAdapters();
   const ledgerRepo = new LedgerRepository(pool);
+  const orderRepo = new OrderGiftCardRepository(pool);
 
   const ownsPool = !options.pool;
   const ownsQueue = !options.queueRuntime;
@@ -39,6 +44,17 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
     logger: loggerConfig,
   });
 
+  const whatsappWorker =
+    options.startWorkers !== false
+      ? createWhatsAppDispatchWorker({
+          redisUrl: queueRuntime.redisUrl,
+          prefix: queueRuntime.prefix,
+          orderRepo,
+          adapters,
+          logger: app.log,
+        })
+      : null;
+
   app.get('/health', async (_request, reply) => {
     try {
       await pool.query('SELECT 1');
@@ -49,11 +65,12 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
       return reply.code(ok ? 200 : 503).send({
         status: ok ? 'ok' : 'degraded',
         service: 'pixcard-api',
-        phase: 1,
+        phase: 2,
         dependencies: {
           postgres: 'ok',
           redis: redisPong === 'PONG' ? 'ok' : 'error',
           ledgerBalanced: trialBalance.isBalanced,
+          whatsappWorkerRunning: Boolean(whatsappWorker),
         },
         timestamp: new Date().toISOString(),
       });
@@ -72,7 +89,7 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
     const trialBalance = await ledgerRepo.getTrialBalance();
     return {
       product: 'PixCard',
-      phase: 1,
+      phase: 2,
       adapterMode: adapters.mode,
       currencyUnit: 'BRL_INTEGER_CENTS',
       netPresetsCents: GIFT_NET_PRESETS_CENTS,
@@ -83,7 +100,14 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
     };
   });
 
+  void app.register(async (instance) => {
+    await registerOrderRoutes(instance, { orderRepo, adapters, queueRuntime });
+  });
+
   app.addHook('onClose', async () => {
+    if (whatsappWorker) {
+      await whatsappWorker.close(true);
+    }
     if (ownsQueue) {
       await queueRuntime.close();
     }

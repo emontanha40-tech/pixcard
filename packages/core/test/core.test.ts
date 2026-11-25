@@ -3,13 +3,18 @@ import test from 'node:test';
 import {
   assertCents,
   assertGiftCardTransition,
+  assertThemeId,
   buildCashInSettledTransaction,
   buildExpirationRefundTransaction,
   buildPayoutSettledTransaction,
   calculateTaxaPorFora,
   cpfsMatch,
+  extractFirstName,
+  GIFT_CARD_THEMES,
   InvalidCpfError,
   InvalidStateTransitionError,
+  InvalidThemeError,
+  InvalidWhatsappError,
   LedgerInvariantError,
   maskCpf,
   MockNfseAdapter,
@@ -17,6 +22,7 @@ import {
   MockPixPayoutDictAdapter,
   MockWhatsAppAdapter,
   MoneyInvariantError,
+  normalizeBrazilianWhatsapp,
   normalizeCpf,
   redactPiiValue,
   validateBalancedTransaction,
@@ -218,4 +224,15 @@ test('Deterministic MockAdapters enforce DICT CPF lock, idempotency, retry, and 
   });
   assert.equal(msg1.providerMessageId, msg2.providerMessageId);
   assert.equal(wa.outbox.length, 1);
+});
+
+test('Themes and Brazilian WhatsApp normalization validate cleanly', () => {
+  assert.ok(GIFT_CARD_THEMES.length >= 5);
+  assert.equal(assertThemeId('aniversario'), 'aniversario');
+  assert.throws(() => assertThemeId('tema-inexistente'), InvalidThemeError);
+
+  assert.equal(normalizeBrazilianWhatsapp('(11) 98765-4321'), '+5511987654321');
+  assert.equal(normalizeBrazilianWhatsapp('+55 21 99988-7766'), '+5521999887766');
+  assert.throws(() => normalizeBrazilianWhatsapp('1133334444'), InvalidWhatsappError);
+  assert.equal(extractFirstName('Maria Clara Souza'), 'Maria');
 });

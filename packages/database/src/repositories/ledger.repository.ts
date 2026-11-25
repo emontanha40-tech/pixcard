@@ -3,7 +3,7 @@ import {
   type LedgerTransactionDraft,
   validateBalancedTransaction,
 } from '@pixcard/core';
-import type { DatabasePool } from '../pool.js';
+import type { DatabaseClient, DatabasePool } from '../pool.js';
 
 export interface PostedLedgerTransaction {
   id: string;
@@ -21,12 +21,19 @@ export interface TrialBalanceReport {
 export class LedgerRepository {
   constructor(private readonly pool: DatabasePool) {}
 
-  async postTransaction(tx: LedgerTransactionDraft): Promise<PostedLedgerTransaction> {
+  async postTransaction(
+    tx: LedgerTransactionDraft,
+    externalClient?: DatabaseClient,
+  ): Promise<PostedLedgerTransaction> {
     validateBalancedTransaction(tx);
 
-    const client = await this.pool.connect();
+    const client = externalClient ?? (await this.pool.connect());
+    const managesTransaction = !externalClient;
+
     try {
-      await client.query('BEGIN');
+      if (managesTransaction) {
+        await client.query('BEGIN');
+      }
 
       const insertTx = await client.query<{ id: string }>(
         `INSERT INTO ledger_transactions (idempotency_key, reference_type, reference_id, description)
@@ -41,7 +48,9 @@ export class LedgerRepository {
           'SELECT id FROM ledger_transactions WHERE idempotency_key = $1',
           [tx.idempotencyKey],
         );
-        await client.query('COMMIT');
+        if (managesTransaction) {
+          await client.query('COMMIT');
+        }
         const existingRow = existing.rows[0];
         if (!existingRow) {
           throw new Error('Failed to load existing idempotent ledger transaction');
@@ -63,17 +72,23 @@ export class LedgerRepository {
         );
       }
 
-      await client.query('COMMIT');
+      if (managesTransaction) {
+        await client.query('COMMIT');
+      }
       return {
         id: transactionId,
         idempotencyKey: tx.idempotencyKey,
         alreadyExisted: false,
       };
     } catch (error) {
-      await client.query('ROLLBACK');
+      if (managesTransaction) {
+        await client.query('ROLLBACK');
+      }
       throw error;
     } finally {
-      client.release();
+      if (managesTransaction) {
+        client.release();
+      }
     }
   }
 

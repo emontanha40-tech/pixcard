@@ -9,6 +9,10 @@
     ".": {
       "import": "./dist/src/index.js",
       "types": "./dist/src/index.d.ts"
+    },
+    "./browser": {
+      "import": "./dist/src/browser.js",
+      "types": "./dist/src/browser.d.ts"
     }
   },
   "scripts": {

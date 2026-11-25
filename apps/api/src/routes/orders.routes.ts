@@ -26,6 +26,9 @@ interface CreateB2COrderBody {
   idempotencyKey?: string;
   netAmountCents: number;
   themeId: string;
+  artworkId?: string | null;
+  mediaDataUrl?: string | null;
+  mediaCaption?: string | null;
   personalMessage?: string;
   scheduledAt?: string | null;
   buyer: {
@@ -123,6 +126,26 @@ export async function registerOrderRoutes(
       const recipientWhatsapp = normalizeBrazilianWhatsapp(String(body.recipient.whatsapp ?? ''));
 
       const personalMessage = body.personalMessage ? String(body.personalMessage).trim().slice(0, 240) : null;
+      const artworkId = body.artworkId ? String(body.artworkId).trim().slice(0, 64) : null;
+      const mediaCaption = body.mediaCaption ? String(body.mediaCaption).trim().slice(0, 120) : null;
+
+      let mediaDataUrl: string | null = null;
+      if (body.mediaDataUrl && typeof body.mediaDataUrl === 'string' && body.mediaDataUrl.trim()) {
+        const rawMedia = body.mediaDataUrl.trim();
+        if (!/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(rawMedia)) {
+          return reply.code(400).send({
+            error: 'INVALID_MEDIA_FORMAT',
+            message: 'Formato de imagem inválido. Use JPG, PNG ou WebP.',
+          });
+        }
+        if (rawMedia.length > 750_000) {
+          return reply.code(400).send({
+            error: 'MEDIA_TOO_LARGE',
+            message: 'Imagem muito grande. Tente novamente com uma foto menor.',
+          });
+        }
+        mediaDataUrl = rawMedia;
+      }
 
       let scheduledAt: Date | null = null;
       if (body.scheduledAt) {
@@ -158,6 +181,9 @@ export async function registerOrderRoutes(
         feeCents: pricing.feeCents,
         grossAmountCents: pricing.grossAmountCents,
         themeId,
+        artworkId,
+        mediaDataUrl,
+        mediaCaption,
         personalMessage,
         recipientName,
         recipientCpf,

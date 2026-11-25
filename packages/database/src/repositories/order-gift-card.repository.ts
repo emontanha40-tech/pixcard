@@ -19,6 +19,9 @@ export interface GiftCardRecord {
   orderId: string;
   publicToken: string;
   themeId: string;
+  artworkId: string | null;
+  mediaDataUrl: string | null;
+  mediaCaption: string | null;
   personalMessage: string | null;
   netAmountCents: number;
   feeCents: number;
@@ -59,6 +62,9 @@ export interface CreateB2COrderInput {
   feeCents: Cents;
   grossAmountCents: Cents;
   themeId: GiftCardThemeId;
+  artworkId?: string | null;
+  mediaDataUrl?: string | null;
+  mediaCaption?: string | null;
   personalMessage: string | null;
   recipientName: string;
   recipientCpf: string;
@@ -88,6 +94,9 @@ function mapGiftCardRow(row: Record<string, unknown>): GiftCardRecord {
     orderId: String(row.order_id),
     publicToken: String(row.public_token),
     themeId: String(row.theme_id),
+    artworkId: row.artwork_id ? String(row.artwork_id) : null,
+    mediaDataUrl: row.media_data_url ? String(row.media_data_url) : null,
+    mediaCaption: row.media_caption ? String(row.media_caption) : null,
     personalMessage: row.personal_message === null ? null : String(row.personal_message),
     netAmountCents: Number(row.net_amount_cents),
     feeCents: Number(row.fee_cents),
@@ -220,15 +229,18 @@ export class OrderGiftCardRepository {
 
       const giftRes = await client.query(
         `INSERT INTO gift_cards (
-           order_id, public_token, theme_id, personal_message,
-           net_amount_cents, fee_cents, recipient_name, recipient_cpf,
+           order_id, public_token, theme_id, artwork_id, media_data_url, media_caption,
+           personal_message, net_amount_cents, fee_cents, recipient_name, recipient_cpf,
            recipient_whatsapp, scheduled_at, expires_at, status
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'PENDING_PAYMENT')
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'PENDING_PAYMENT')
          RETURNING *`,
         [
           orderId,
           publicToken,
           input.themeId,
+          input.artworkId ?? null,
+          input.mediaDataUrl ?? null,
+          input.mediaCaption ?? null,
           input.personalMessage,
           input.netAmountCents,
           input.feeCents,

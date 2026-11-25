@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { CUSTOM_CARD_ARTWORKS } from '../lib/card-designs';
 
 interface UnboxingCardData {
   id: string;
@@ -15,6 +16,9 @@ interface UnboxingCardData {
     accentColor: string;
     badge: string;
   };
+  artworkId?: string | null;
+  mediaDataUrl?: string | null;
+  mediaCaption?: string | null;
   personalMessage: string | null;
   recipientFirstName: string;
   whatsappMasked: string;
@@ -34,6 +38,13 @@ function maskCpfInput(raw: string): string {
   return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
 }
 
+function maskPhoneInput(raw: string): string {
+  const d = raw.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d;
+  if (d.length <= 7) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
 export function UnboxingRedeemFlow({ token, initialCard }: { token: string; initialCard: UnboxingCardData }) {
   const [opened, setOpened] = useState(false);
   const [step, setStep] = useState<'IDENTITY' | 'OTP_AND_PIX' | 'DONE'>(
@@ -41,12 +52,22 @@ export function UnboxingRedeemFlow({ token, initialCard }: { token: string; init
   );
   const [recipientName, setRecipientName] = useState('');
   const [recipientCpf, setRecipientCpf] = useState('');
+  const [recipientWhatsapp, setRecipientWhatsapp] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [pixKey, setPixKey] = useState('');
   const [mockOtpHint, setMockOtpHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<{ endToEndId: string; netAmountCents: number } | null>(null);
+
+  const customArtwork = useMemo(
+    () => (initialCard.artworkId ? CUSTOM_CARD_ARTWORKS.find((a) => a.id === initialCard.artworkId) ?? null : null),
+    [initialCard.artworkId],
+  );
+
+  const cardBackground = customArtwork?.background ?? initialCard.theme.gradient;
+  const cardBadge = customArtwork?.badge ?? initialCard.theme.badge;
+  const cardTitle = customArtwork?.title ?? initialCard.theme.name;
 
   async function handleRequestOtp(e: React.FormEvent) {
     e.preventDefault();
@@ -56,11 +77,11 @@ export function UnboxingRedeemFlow({ token, initialCard }: { token: string; init
       const res = await fetch(`/api/unboxing/${encodeURIComponent(token)}/request-otp`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ recipientName, recipientCpf }),
+        body: JSON.stringify({ recipientName, recipientCpf, recipientWhatsapp }),
       });
       const data = (await res.json()) as { sent?: boolean; message?: string; error?: string };
       if (!res.ok || !data.sent) {
-        setError(data.message ?? data.error ?? 'Não foi possível enviar o código OTP.');
+        setError(data.message ?? data.error ?? 'Não foi possível enviar o código de verificação.');
         return;
       }
       setStep('OTP_AND_PIX');
@@ -109,26 +130,47 @@ export function UnboxingRedeemFlow({ token, initialCard }: { token: string; init
     return (
       <div
         style={{
-          borderRadius: 26,
-          padding: 32,
+          borderRadius: 24,
+          padding: 26,
           textAlign: 'center',
-          background: initialCard.theme.gradient,
+          background: cardBackground,
           color: '#ffffff',
           boxShadow: '0 18px 40px rgba(11, 46, 42, 0.18)',
-          marginTop: 24,
+          marginTop: 18,
+          display: 'grid',
+          gap: 14,
         }}
       >
-        <div style={{ fontSize: 12, letterSpacing: 1.4, textTransform: 'uppercase', opacity: 0.92 }}>
-          Você recebeu um PixCard
+        <div style={{ fontSize: 12, letterSpacing: 1.3, textTransform: 'uppercase', opacity: 0.9 }}>
+          Você recebeu um PixCard • {cardTitle}
         </div>
-        <h1 style={{ fontSize: 30, margin: '12px 0 8px' }}>Olá, {initialCard.recipientFirstName}!</h1>
-        <p style={{ fontSize: 15.5, opacity: 0.94, margin: '0 0 26px', lineHeight: 1.5 }}>
-          Alguém enviou um presente em dinheiro via Pix especialmente para você.
+        {initialCard.mediaDataUrl && (
+          <div style={{ display: 'grid', justifyItems: 'center', gap: 6 }}>
+            <img
+              src={initialCard.mediaDataUrl}
+              alt={initialCard.mediaCaption ?? 'Imagem do cartão'}
+              style={{
+                width: '100%',
+                maxHeight: 210,
+                objectFit: 'cover',
+                borderRadius: 16,
+                border: '2px solid rgba(255,255,255,0.25)',
+              }}
+            />
+            {initialCard.mediaCaption && (
+              <div style={{ fontSize: 12.5, opacity: 0.92, fontWeight: 600 }}>{initialCard.mediaCaption}</div>
+            )}
+          </div>
+        )}
+        <h1 style={{ fontSize: 28, margin: '4px 0 0' }}>Olá, {initialCard.recipientFirstName}!</h1>
+        <p style={{ fontSize: 15, opacity: 0.94, margin: 0, lineHeight: 1.45 }}>
+          Você recebeu um presente personalizado em dinheiro via Pix pronto para resgate.
         </p>
         <button
           type="button"
           onClick={() => setOpened(true)}
           style={{
+            marginTop: 6,
             padding: '14px 28px',
             borderRadius: 999,
             border: 'none',
@@ -139,51 +181,85 @@ export function UnboxingRedeemFlow({ token, initialCard }: { token: string; init
             cursor: 'pointer',
           }}
         >
-          Abrir meu presente
+          Abrir meu PixCard
         </button>
       </div>
     );
   }
 
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
+    <div style={{ display: 'grid', gap: 15 }}>
+      {/* Personalized Gift Card with Photo/Logo + Caption + Value + Message */}
       <div
         style={{
           borderRadius: 22,
-          padding: 24,
-          background: initialCard.theme.gradient,
+          padding: 20,
+          background: cardBackground,
           color: '#ffffff',
           boxShadow: '0 14px 30px rgba(11, 46, 42, 0.16)',
+          display: 'grid',
+          gap: 12,
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <strong>PixCard</strong>
-          <span style={{ padding: '4px 10px', borderRadius: 999, background: 'rgba(0,0,0,0.22)', fontSize: 12 }}>
-            {initialCard.theme.badge}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5 }}>
+          <strong>PixCard • {cardTitle}</strong>
+          <span style={{ padding: '4px 10px', borderRadius: 999, background: 'rgba(0,0,0,0.24)', fontSize: 11.5 }}>
+            {cardBadge}
           </span>
         </div>
-        <div style={{ fontSize: 38, fontWeight: 800, margin: '14px 0 8px', letterSpacing: '-0.02em' }}>
+
+        {initialCard.mediaDataUrl && (
+          <div style={{ display: 'grid', gap: 6 }}>
+            <img
+              src={initialCard.mediaDataUrl}
+              alt={initialCard.mediaCaption ?? 'Foto ou logo do cartão'}
+              style={{
+                width: '100%',
+                maxHeight: 220,
+                objectFit: 'cover',
+                borderRadius: 15,
+                border: '1.5px solid rgba(255,255,255,0.22)',
+              }}
+            />
+            {initialCard.mediaCaption && (
+              <div style={{ fontSize: 12.5, opacity: 0.92, fontWeight: 600 }}>{initialCard.mediaCaption}</div>
+            )}
+          </div>
+        )}
+
+        <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.1 }}>
           {formatBrl(initialCard.netAmountCents)}
         </div>
-        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5, opacity: 0.95 }}>
-          “{initialCard.personalMessage || initialCard.theme.tagline}”
-        </p>
+
+        {initialCard.personalMessage && (
+          <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.5, opacity: 0.95 }}>
+            “{initialCard.personalMessage}”
+          </p>
+        )}
       </div>
 
+      {/* Redemption Form (Name + CPF + Phone -> OTP + Pix Key) */}
       <section className="surface-card" style={{ display: 'grid', gap: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <strong style={{ fontSize: 16 }}>
-            {step === 'DONE' ? 'Resgate concluído' : step === 'IDENTITY' ? 'Passo 1 de 2 • Identidade' : 'Passo 2 de 2 • Receber Pix'}
+          <strong style={{ fontSize: 15.5 }}>
+            {step === 'DONE'
+              ? 'Pix enviado com sucesso'
+              : step === 'IDENTITY'
+                ? 'Confirme seus dados para resgatar'
+                : 'Informe o código e sua chave Pix'}
           </strong>
-          <span className="badge-soft" style={{ background: '#e6f7f1', color: '#065f46' }}>Trava CPF</span>
+          <span className="badge-soft" style={{ background: '#e6f7f1', color: '#065f46' }}>
+            Trava CPF
+          </span>
         </div>
 
         {step === 'DONE' ? (
           <div style={{ display: 'grid', gap: 8 }}>
-            <div style={{ fontSize: 18, fontWeight: 800, color: '#059669' }}>Pix enviado com sucesso!</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: '#059669' }}>Presente resgatado!</div>
             <p style={{ margin: 0, fontSize: 14.5, color: '#425955', lineHeight: 1.5 }}>
-              O valor líquido de <strong style={{ color: '#0f1f1d' }}>{formatBrl(receipt?.netAmountCents ?? initialCard.netAmountCents)}</strong>{' '}
-              foi transferido para sua chave Pix validada no seu CPF.
+              O valor líquido de{' '}
+              <strong style={{ color: '#0f1f1d' }}>{formatBrl(receipt?.netAmountCents ?? initialCard.netAmountCents)}</strong>{' '}
+              foi enviado para sua chave Pix validada no seu CPF.
             </p>
             {receipt?.endToEndId && (
               <div style={{ fontSize: 12.5, color: '#6c827d', background: '#f3f6f5', padding: '8px 12px', borderRadius: 10 }}>
@@ -199,46 +275,59 @@ export function UnboxingRedeemFlow({ token, initialCard }: { token: string; init
         ) : step === 'IDENTITY' ? (
           <form onSubmit={handleRequestOtp} style={{ display: 'grid', gap: 12 }}>
             <p style={{ margin: 0, fontSize: 13.5, color: '#425955', lineHeight: 1.45 }}>
-              Enviaremos um código de 6 dígitos para o seu WhatsApp ({initialCard.whatsappMasked}).
+              Preencha seus dados para receber o código de verificação no WhatsApp ({initialCard.whatsappMasked}).
             </p>
             <div>
               <label className="clean-label">Seu nome completo</label>
               <input
                 required
-                placeholder="Digite seu nome"
+                placeholder="Digite seu nome completo"
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
                 className="clean-input"
               />
             </div>
-            <div>
-              <label className="clean-label">Seu CPF</label>
-              <input
-                required
-                inputMode="numeric"
-                placeholder="000.000.000-00"
-                value={recipientCpf}
-                onChange={(e) => setRecipientCpf(maskCpfInput(e.target.value))}
-                className="clean-input"
-              />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div>
+                <label className="clean-label">Seu CPF</label>
+                <input
+                  required
+                  inputMode="numeric"
+                  placeholder="000.000.000-00"
+                  value={recipientCpf}
+                  onChange={(e) => setRecipientCpf(maskCpfInput(e.target.value))}
+                  className="clean-input"
+                />
+              </div>
+              <div>
+                <label className="clean-label">Seu telefone / WhatsApp</label>
+                <input
+                  required
+                  inputMode="tel"
+                  placeholder="(11) 98765-4321"
+                  value={recipientWhatsapp}
+                  onChange={(e) => setRecipientWhatsapp(maskPhoneInput(e.target.value))}
+                  className="clean-input"
+                />
+              </div>
             </div>
             {error && <div className="error-box">{error}</div>}
             <button type="submit" disabled={loading} className="btn-primary">
-              {loading ? 'Enviando código...' : 'Receber código no WhatsApp'}
+              {loading ? 'Enviando código...' : 'Continuar para informar chave Pix →'}
             </button>
           </form>
         ) : (
           <form onSubmit={handleRedeem} style={{ display: 'grid', gap: 12 }}>
             <p style={{ margin: 0, fontSize: 13.5, color: '#425955', lineHeight: 1.45 }}>
-              Informe o código recebido e uma chave Pix registrada no seu CPF.
+              Digite o código recebido no seu WhatsApp e sua chave Pix cadastrada no seu CPF.
             </p>
             {mockOtpHint && (
               <div style={{ padding: '10px 12px', borderRadius: 12, background: '#e6f7f1', color: '#065f46', fontSize: 13.5 }}>
-                Modo Demo — Código enviado: <strong>{mockOtpHint}</strong>
+                Modo Demo — Código enviado no WhatsApp: <strong>{mockOtpHint}</strong>
               </div>
             )}
             <div>
-              <label className="clean-label">Código de 6 dígitos</label>
+              <label className="clean-label">Código de verificação (6 dígitos)</label>
               <input
                 required
                 inputMode="numeric"
@@ -261,7 +350,7 @@ export function UnboxingRedeemFlow({ token, initialCard }: { token: string; init
             </div>
             {error && <div className="error-box">{error}</div>}
             <button type="submit" disabled={loading} className="btn-primary">
-              {loading ? 'Validando e enviando Pix...' : `Resgatar ${formatBrl(initialCard.netAmountCents)} via Pix`}
+              {loading ? 'Validando e enviando Pix...' : `Receber ${formatBrl(initialCard.netAmountCents)} via Pix`}
             </button>
           </form>
         )}

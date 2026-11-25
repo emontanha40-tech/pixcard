@@ -5,9 +5,11 @@ import {
   extractFirstName,
   GIFT_CARD_THEMES,
   InvalidCpfError,
+  InvalidWhatsappError,
   maskPhone,
   MockWhatsAppAdapter,
   namesMatch,
+  normalizeBrazilianWhatsapp,
   normalizeCpf,
 } from '@pixcard/core';
 import type { RedemptionRepository } from '@pixcard/database';
@@ -19,6 +21,7 @@ import type { RedisRateLimiter } from '../services/rate-limit.service.js';
 interface RequestOtpBody {
   recipientName: string;
   recipientCpf: string;
+  recipientWhatsapp?: string;
 }
 
 interface RedeemBody {
@@ -56,6 +59,9 @@ export async function registerRedemptionRoutes(
         isRedeemable: gift.status === 'AVAILABLE' && !isExpired,
         netAmountCents: gift.netAmountCents,
         theme,
+        artworkId: gift.artworkId,
+        mediaDataUrl: gift.mediaDataUrl,
+        mediaCaption: gift.mediaCaption,
         personalMessage: gift.personalMessage,
         recipientFirstName: extractFirstName(gift.recipientName),
         whatsappMasked: maskPhone(gift.recipientWhatsapp),
@@ -108,11 +114,23 @@ export async function registerRedemptionRoutes(
 
       const nameOk = namesMatch(gift.recipientName, String(body?.recipientName ?? ''));
       const cpfOk = cpfsMatch(gift.recipientCpf, normalizedCpf);
-      if (!nameOk || !cpfOk) {
+      let phoneOk = true;
+      if (body?.recipientWhatsapp && String(body.recipientWhatsapp).trim()) {
+        try {
+          const normalizedPhone = normalizeBrazilianWhatsapp(String(body.recipientWhatsapp));
+          phoneOk = normalizedPhone === gift.recipientWhatsapp;
+        } catch (err) {
+          if (err instanceof InvalidWhatsappError) {
+            return reply.code(400).send({ error: 'INVALID_WHATSAPP', message: 'Telefone/WhatsApp inválido.' });
+          }
+          throw err;
+        }
+      }
+      if (!nameOk || !cpfOk || !phoneOk) {
         app.log.warn({ giftCardId: gift.id }, 'OTP request rejected: recipient identity mismatch');
         return reply.code(403).send({
           error: 'IDENTITY_MISMATCH',
-          message: 'Nome ou CPF não confere com os dados cadastrados para este PixCard.',
+          message: 'Nome, CPF ou telefone não confere com os dados cadastrados para este PixCard.',
         });
       }
 

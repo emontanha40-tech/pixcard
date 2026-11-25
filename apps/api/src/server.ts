@@ -57,6 +57,7 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
 
   const app = Fastify({
     logger: loggerConfig,
+    bodyLimit: 2 * 1024 * 1024,
   });
 
   // Security headers hardening

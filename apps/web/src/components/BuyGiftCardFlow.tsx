@@ -76,6 +76,37 @@ function maskPhoneInput(raw: string): string {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
+async function resizeImageFileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Falha ao ler imagem.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Imagem inválida.'));
+      img.onload = () => {
+        const maxWidth = 720;
+        const maxHeight = 540;
+        let { width, height } = img;
+        const scale = Math.min(1, maxWidth / width, maxHeight / height);
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas indisponível.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function BuyGiftCardFlow({
   adapterMode,
   initialSummary,
@@ -101,6 +132,12 @@ export function BuyGiftCardFlow({
   // Optional custom message toggle
   const [customMessageEnabled, setCustomMessageEnabled] = useState(false);
   const [personalMessage, setPersonalMessage] = useState<string>('');
+
+  // Optional photo or institutional logo + caption
+  const [mediaEnabled, setMediaEnabled] = useState(false);
+  const [mediaDataUrl, setMediaDataUrl] = useState<string | null>(null);
+  const [mediaCaption, setMediaCaption] = useState<string>('');
+  const [mediaUploading, setMediaUploading] = useState(false);
 
   const [netAmountCents, setNetAmountCents] = useState<number>(GIFT_NET_PRESETS_CENTS[0]);
   const [customReais, setCustomReais] = useState<string>('');
@@ -133,6 +170,9 @@ export function BuyGiftCardFlow({
     }
     setCustomMessageEnabled(false);
     setPersonalMessage('');
+    setMediaEnabled(false);
+    setMediaDataUrl(null);
+    setMediaCaption('');
     setErrorMessage(null);
     setWizardStep(1);
   }
@@ -220,6 +260,9 @@ export function BuyGiftCardFlow({
         body: JSON.stringify({
           netAmountCents,
           themeId: selectedArtwork.backendThemeId,
+          artworkId: selectedArtwork.id,
+          mediaDataUrl: mediaEnabled ? mediaDataUrl : null,
+          mediaCaption: mediaEnabled && mediaCaption.trim() ? mediaCaption.trim() : null,
           personalMessage: effectiveMessage,
           scheduledAt: scheduleEnabled && scheduledAtLocal ? new Date(scheduledAtLocal).toISOString() : null,
           buyer: {
@@ -437,42 +480,105 @@ export function BuyGiftCardFlow({
           <div className="step-dot" data-active={wizardStep === 3} />
         </div>
 
-        {/* Live Personalized Card Preview */}
+        {/* Live WhatsApp Delivery Preview (Standard Photo Aspect + Value + Link Below) */}
         <div
           style={{
-            borderRadius: 22,
-            padding: 20,
-            background: selectedArtwork.background,
-            color: '#ffffff',
+            borderRadius: 20,
+            padding: 12,
+            background: '#e7f0eb',
+            border: '1px solid #d0e0d8',
             marginBottom: 14,
-            boxShadow: '0 12px 26px rgba(11, 46, 42, 0.16)',
+            display: 'grid',
+            gap: 8,
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12 }}>
-            <strong>PixCard • {selectedArtwork.title}</strong>
-            <span
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px' }}>
+            <span style={{ fontSize: 11.5, fontWeight: 750, color: '#065f46' }}>
+              Prévia • Como vai chegar no WhatsApp
+            </span>
+            <span style={{ fontSize: 10.5, color: '#4b665f', fontWeight: 600 }}>Padrão WhatsApp</span>
+          </div>
+
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: 16,
+              padding: 7,
+              boxShadow: '0 4px 12px rgba(11, 46, 42, 0.08)',
+              display: 'grid',
+              gap: 8,
+            }}
+          >
+            {/* Card Image Frame (4:3 / 16:10 WhatsApp standard photo frame) */}
+            <div
               style={{
-                background: 'rgba(0,0,0,0.24)',
-                color: selectedArtwork.accent,
-                padding: '3px 10px',
-                borderRadius: 999,
-                fontWeight: 700,
+                borderRadius: 13,
+                padding: 16,
+                background: selectedArtwork.background,
+                color: '#ffffff',
+                display: 'grid',
+                gap: 10,
               }}
             >
-              {selectedArtwork.badge}
-            </span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 14 }}>
-            <div style={{ fontSize: 30, fontWeight: 800, letterSpacing: '-0.02em' }}>{formatBrl(netAmountCents)}</div>
-            <div style={{ fontSize: 12, opacity: 0.9 }}>
-              {activeSection === 'igrejas' && selectedChurchOption ? selectedChurchOption.label : '100% líquido via Pix'}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11.5 }}>
+                <strong>PixCard • {selectedArtwork.title}</strong>
+                <span
+                  style={{
+                    background: 'rgba(0,0,0,0.24)',
+                    color: selectedArtwork.accent,
+                    padding: '2.5px 9px',
+                    borderRadius: 999,
+                    fontWeight: 700,
+                    fontSize: 10.5,
+                  }}
+                >
+                  {selectedArtwork.badge}
+                </span>
+              </div>
+
+              {mediaEnabled && mediaDataUrl && (
+                <div style={{ display: 'grid', gap: 4 }}>
+                  <img
+                    src={mediaDataUrl}
+                    alt={mediaCaption || 'Foto ou logo do cartão'}
+                    style={{
+                      width: '100%',
+                      maxHeight: 165,
+                      objectFit: 'cover',
+                      borderRadius: 11,
+                      border: '1.5px solid rgba(255,255,255,0.26)',
+                    }}
+                  />
+                  {mediaCaption.trim() && (
+                    <div style={{ fontSize: 11.5, opacity: 0.94, fontWeight: 600 }}>{mediaCaption.trim()}</div>
+                  )}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em' }}>{formatBrl(netAmountCents)}</div>
+                <div style={{ fontSize: 11.5, opacity: 0.9 }}>
+                  {activeSection === 'igrejas' && selectedChurchOption ? selectedChurchOption.label : '100% líquido via Pix'}
+                </div>
+              </div>
             </div>
-          </div>
-          <div style={{ fontSize: 12.5, opacity: 0.94, marginTop: 8, lineHeight: 1.4 }}>
-            Para <strong>{recipientName.trim() || 'Presenteado'}</strong>
-            {customMessageEnabled && personalMessage.trim()
-              ? ` — “${personalMessage.trim()}”`
-              : ` • ${selectedArtwork.subtitle}`}
+
+            {/* WhatsApp Bubble Text + Link below the card */}
+            <div style={{ padding: '2px 6px 4px', fontSize: 12.5, color: '#1f2937', lineHeight: 1.45 }}>
+              <div>
+                <strong>Olá, {recipientName.trim() || 'Presenteado'}!</strong> Você recebeu um PixCard de{' '}
+                <strong>{formatBrl(netAmountCents)}</strong>.
+              </div>
+              {customMessageEnabled && personalMessage.trim() && (
+                <div style={{ marginTop: 3, color: '#374151' }}>“{personalMessage.trim()}”</div>
+              )}
+              <div style={{ marginTop: 4, color: '#0284c7', fontWeight: 600, fontSize: 12 }}>
+                pixcard.app/v/abrir-meu-presente
+              </div>
+              <div style={{ fontSize: 10.5, color: '#6b7280', marginTop: 2 }}>
+                Toque no link para ver o cartão personalizado e resgatar via Pix.
+              </div>
+            </div>
           </div>
         </div>
 
@@ -672,6 +778,121 @@ export function BuyGiftCardFlow({
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Optional Photo or Institutional Logo + Caption */}
+              <div
+                style={{
+                  padding: 12,
+                  borderRadius: 14,
+                  border: '1px solid #e3eae7',
+                  background: '#fafcfb',
+                  display: 'grid',
+                  gap: 10,
+                }}
+              >
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: '#0f1f1d' }}>
+                      Incluir foto ou logo institucional
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#6c827d' }}>
+                      Opcional — aparece no cartão enviado pelo WhatsApp e na abertura
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={mediaEnabled}
+                    onChange={(e) => setMediaEnabled(e.target.checked)}
+                    style={{ width: 19, height: 19, accentColor: '#059669' }}
+                  />
+                </label>
+
+                {mediaEnabled && (
+                  <div style={{ display: 'grid', gap: 9 }}>
+                    <label
+                      style={{
+                        display: 'block',
+                        padding: '11px 14px',
+                        borderRadius: 12,
+                        border: '1.5px dashed #9fb8b0',
+                        background: '#ffffff',
+                        textAlign: 'center',
+                        fontSize: 13.5,
+                        fontWeight: 700,
+                        color: '#065f46',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {mediaUploading
+                        ? 'Otimizando imagem...'
+                        : mediaDataUrl
+                          ? 'Trocar foto ou logo'
+                          : 'Escolher foto ou logo da galeria'}
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        style={{ display: 'none' }}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setMediaUploading(true);
+                          setErrorMessage(null);
+                          try {
+                            const optimized = await resizeImageFileToDataUrl(file);
+                            setMediaDataUrl(optimized);
+                          } catch {
+                            setErrorMessage('Não foi possível carregar essa imagem. Tente outra foto JPG ou PNG.');
+                          } finally {
+                            setMediaUploading(false);
+                          }
+                        }}
+                      />
+                    </label>
+
+                    <div>
+                      <label className="clean-label">Descrição da foto ou logo (opcional)</label>
+                      <input
+                        maxLength={120}
+                        placeholder="Ex.: Igreja Adventista Central • Nossa equipe"
+                        value={mediaCaption}
+                        onChange={(e) => setMediaCaption(e.target.value)}
+                        className="clean-input"
+                        style={{ fontSize: 14 }}
+                      />
+                    </div>
+
+                    {mediaDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMediaDataUrl(null);
+                          setMediaCaption('');
+                        }}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#be123c',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                      >
+                        Remover imagem
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Optional Custom Message */}

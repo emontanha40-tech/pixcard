@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { BuyGiftCardFlow, type HomeWalletSummary } from '../components/BuyGiftCardFlow';
 
 export const dynamic = 'force-dynamic';
@@ -56,5 +57,9 @@ async function fetchHomeData(): Promise<{
 
 export default async function HomePage() {
   const { adapterMode, apiOnline, summary } = await fetchHomeData();
-  return <BuyGiftCardFlow adapterMode={adapterMode} apiOnline={apiOnline} initialSummary={summary} />;
+  return (
+    <Suspense fallback={null}>
+      <BuyGiftCardFlow adapterMode={adapterMode} apiOnline={apiOnline} initialSummary={summary} />
+    </Suspense>
+  );
 }

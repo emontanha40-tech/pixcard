@@ -20,6 +20,7 @@ import { registerBatchOpsRoutes } from './routes/batch-ops.routes.js';
 import { registerOrderRoutes } from './routes/orders.routes.js';
 import { registerRedemptionRoutes } from './routes/redemption.routes.js';
 import { OtpService } from './services/otp.service.js';
+import { RedisRateLimiter } from './services/rate-limit.service.js';
 import { createExpirationRefundWorker } from './workers/expiration-refund.worker.js';
 import { createNfseIssueWorker } from './workers/nfse.worker.js';
 import { createWhatsAppDispatchWorker } from './workers/whatsapp-dispatch.worker.js';
@@ -43,6 +44,7 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
   const fiscalRepo = new FiscalExpirationRepository(pool);
   const batchOpsRepo = new BatchOperationsRepository(pool);
   const otpService = new OtpService(queueRuntime.redis, adapters.whatsapp, queueRuntime.prefix);
+  const rateLimiter = new RedisRateLimiter(queueRuntime.redis, queueRuntime.prefix);
 
   const ownsPool = !options.pool;
   const ownsQueue = !options.queueRuntime;
@@ -98,6 +100,17 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
       })
     : null;
 
+  // Automatic recurring 30-day expiration sweep scheduler (every hour)
+  if (startWorkers && process.env.DISABLE_EXPIRATION_SCHEDULER !== 'true') {
+    void queueRuntime.queues.EXPIRATION_REFUND.upsertJobScheduler(
+      'pixcard-expiration-sweep-hourly',
+      { every: 60 * 60 * 1000 },
+      { name: 'sweep-expired-gift-cards', data: {} },
+    ).catch((err) => {
+      app.log.warn({ err: (err as Error).message }, 'Could not register recurring expiration sweep scheduler');
+    });
+  }
+
   app.get('/health', async (_request, reply) => {
     try {
       await pool.query('SELECT 1');
@@ -108,7 +121,9 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
       return reply.code(ok ? 200 : 503).send({
         status: ok ? 'ok' : 'degraded',
         service: 'pixcard-api',
+        version: '1.0.0',
         phase: 5,
+        adapterMode: adapters.mode,
         dependencies: {
           postgres: 'ok',
           redis: redisPong === 'PONG' ? 'ok' : 'error',
@@ -136,8 +151,10 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
     const trialBalance = await ledgerRepo.getTrialBalance();
     return {
       product: 'PixCard',
+      version: '1.0.0',
       phase: 5,
       adapterMode: adapters.mode,
+      opsAuthRequired: Boolean(process.env.OPS_ADMIN_TOKEN?.trim()) || adapters.mode === 'production',
       currencyUnit: 'BRL_INTEGER_CENTS',
       netPresetsCents: GIFT_NET_PRESETS_CENTS,
       defaultPlatformFeeCents: DEFAULT_PLATFORM_FEE_CENTS,
@@ -149,7 +166,7 @@ export function buildServer(options: AppServerOptions = {}): FastifyInstance {
 
   void app.register(async (instance) => {
     await registerOrderRoutes(instance, { orderRepo, adapters, queueRuntime });
-    await registerRedemptionRoutes(instance, { redemptionRepo, otpService, adapters, queueRuntime });
+    await registerRedemptionRoutes(instance, { redemptionRepo, otpService, rateLimiter, adapters, queueRuntime });
     await registerBatchOpsRoutes(instance, { batchOpsRepo, fiscalRepo, adapters });
   });
 

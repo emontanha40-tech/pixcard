@@ -212,7 +212,12 @@ export async function registerOrderRoutes(
 
     webhookScope.post('/api/v1/webhooks/pix/cash-in', async (request, reply) => {
       const rawBody = typeof request.body === 'string' ? request.body : JSON.stringify(request.body ?? {});
-      const signature = String(request.headers['x-pix-signature'] ?? '');
+      const signature = String(
+        request.headers['x-pix-signature'] ??
+          request.headers['asaas-access-token'] ??
+          request.headers['x-webhook-signature'] ??
+          '',
+      );
 
       let event;
       try {

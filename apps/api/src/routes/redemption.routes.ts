@@ -14,6 +14,7 @@ import type { RedemptionRepository } from '@pixcard/database';
 import type { ExternalAdapters } from '../adapters.js';
 import type { QueueRuntime } from '../queue.js';
 import type { OtpService } from '../services/otp.service.js';
+import type { RedisRateLimiter } from '../services/rate-limit.service.js';
 
 interface RequestOtpBody {
   recipientName: string;
@@ -33,6 +34,7 @@ export async function registerRedemptionRoutes(
   deps: {
     redemptionRepo: RedemptionRepository;
     otpService: OtpService;
+    rateLimiter: RedisRateLimiter;
     adapters: ExternalAdapters;
     queueRuntime: QueueRuntime;
   },
@@ -67,6 +69,21 @@ export async function registerRedemptionRoutes(
   app.post<{ Params: { token: string }; Body: RequestOtpBody }>(
     '/api/v1/gift-cards/unboxing/:token/request-otp',
     async (request, reply) => {
+      const otpLimit = Number(process.env.OTP_RATE_LIMIT_PER_10M ?? 10);
+      const rl = await deps.rateLimiter.check({
+        scope: 'otp',
+        key: `${request.params.token}:${request.ip}`,
+        limit: Number.isFinite(otpLimit) && otpLimit > 0 ? otpLimit : 10,
+        windowSeconds: 600,
+      });
+      if (!rl.allowed) {
+        reply.header('Retry-After', String(rl.retryAfterSeconds));
+        return reply.code(429).send({
+          error: 'RATE_LIMITED',
+          message: 'Muitas solicitações de código OTP. Aguarde alguns minutos e tente novamente.',
+        });
+      }
+
       const gift = await deps.redemptionRepo.findGiftCardByPublicToken(request.params.token);
       if (!gift) {
         return reply.code(404).send({ error: 'GIFT_CARD_NOT_FOUND' });

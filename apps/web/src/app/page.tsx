@@ -57,9 +57,17 @@ export default async function HomePage() {
           marginBottom: 18,
         }}
       >
-        <span>PixCard • Fase {health?.phase ?? 2}</span>
+        <span>PixCard v1.0</span>
         <span>•</span>
-        <span>{health?.status === 'ok' ? 'API, Ledger & Fila WhatsApp Ativos' : 'Verificando API'}</span>
+        <span>
+          {health?.status === 'ok'
+            ? adapterMode === 'production'
+              ? 'Produção Ativa • Pix, DICT & NFS-e'
+              : adapterMode === 'hybrid'
+                ? 'Modo Híbrido Ativo'
+                : 'Modo Demonstração • Fluxo Completo Ativo'
+            : 'Verificando API'}
+        </span>
       </div>
 
       <h1 style={{ fontSize: 38, lineHeight: 1.15, margin: '0 0 10px' }}>

@@ -12,6 +12,7 @@ import {
 } from '@pixcard/core';
 import type { BatchOperationsRepository, FiscalExpirationRepository } from '@pixcard/database';
 import type { ExternalAdapters } from '../adapters.js';
+import { timingSafeEqualsString } from '../adapters/prod/http-client.js';
 import { runExpirationRefundSweep } from '../workers/expiration-refund.worker.js';
 
 interface BatchDryRunBody {
@@ -162,19 +163,42 @@ export async function registerBatchOpsRoutes(
     }
   });
 
+  const verifyOpsAuth = (headers: Record<string, string | string[] | undefined>): boolean => {
+    const configuredToken = process.env.OPS_ADMIN_TOKEN?.trim();
+    if (!configuredToken) {
+      return deps.adapters.mode !== 'production';
+    }
+    const rawHeader =
+      (typeof headers['x-ops-token'] === 'string' ? headers['x-ops-token'] : '') ||
+      (typeof headers.authorization === 'string' && headers.authorization.startsWith('Bearer ')
+        ? headers.authorization.slice('Bearer '.length)
+        : '');
+    if (!rawHeader.trim()) return false;
+    return timingSafeEqualsString(configuredToken, rawHeader.trim());
+  };
+
   // Operational & Ledger Reconciliation Dashboard
-  app.get('/api/v1/ops/dashboard', async () => {
+  app.get('/api/v1/ops/dashboard', async (request, reply) => {
+    if (!verifyOpsAuth(request.headers)) {
+      return reply.code(401).send({ error: 'OPS_UNAUTHORIZED', message: 'Token operacional obrigatório.' });
+    }
     return deps.batchOpsRepo.getOperationalDashboard();
   });
 
   // Issued NFS-e list
-  app.get('/api/v1/nfse', async () => {
+  app.get('/api/v1/nfse', async (request, reply) => {
+    if (!verifyOpsAuth(request.headers)) {
+      return reply.code(401).send({ error: 'OPS_UNAUTHORIZED', message: 'Token operacional obrigatório.' });
+    }
     const invoices = await deps.fiscalRepo.listNfseInvoices(50);
     return { invoices };
   });
 
   // Trigger 30-day expiration sweep deterministically
-  app.post('/api/v1/admin/jobs/run-expiration-sweep', async () => {
+  app.post('/api/v1/admin/jobs/run-expiration-sweep', async (request, reply) => {
+    if (!verifyOpsAuth(request.headers)) {
+      return reply.code(401).send({ error: 'OPS_UNAUTHORIZED', message: 'Token operacional obrigatório.' });
+    }
     const result = await runExpirationRefundSweep({
       fiscalRepo: deps.fiscalRepo,
       adapters: deps.adapters,

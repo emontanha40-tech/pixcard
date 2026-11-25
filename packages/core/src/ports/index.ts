@@ -40,10 +40,15 @@ export interface PixCashInPort {
   requestRefund(input: PixRefundInput): Promise<PixRefundResult>;
 }
 
+export type PixKeyKind = 'CPF' | 'CNPJ' | 'PHONE' | 'EMAIL' | 'EVP' | 'UNKNOWN';
+
 export interface DictLookupResult {
   found: boolean;
   pixKey: string;
   holderCpf: string | null;
+  holderName?: string | null;
+  bankName?: string | null;
+  keyType?: PixKeyKind;
   ispb: string | null;
 }
 

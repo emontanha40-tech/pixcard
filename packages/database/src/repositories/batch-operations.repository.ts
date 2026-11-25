@@ -17,6 +17,9 @@ export interface CreateBatchConsolidatedOrderInput {
   buyerName: string;
   buyerDocument: string;
   buyerWhatsapp: string;
+  artworkId?: string | null;
+  mediaDataUrl?: string | null;
+  mediaCaption?: string | null;
   rows: ValidatedBatchCsvRow[];
   invalidRowCount: number;
   totalNetCents: Cents;
@@ -172,16 +175,20 @@ export class BatchOperationsRepository {
 
         const giftRes = await client.query(
           `INSERT INTO gift_cards (
-             order_id, batch_upload_id, public_token, theme_id, personal_message,
+             order_id, batch_upload_id, public_token, theme_id, artwork_id,
+             media_data_url, media_caption, personal_message,
              net_amount_cents, fee_cents, recipient_name, recipient_cpf,
              recipient_whatsapp, scheduled_at, expires_at, status
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'PENDING_PAYMENT')
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'PENDING_PAYMENT')
            RETURNING *`,
           [
             orderId,
             batchId,
             publicToken,
             row.themeId,
+            input.artworkId ?? null,
+            input.mediaDataUrl ?? null,
+            input.mediaCaption ?? null,
             row.personalMessage,
             row.netAmountCents,
             row.feeCents,

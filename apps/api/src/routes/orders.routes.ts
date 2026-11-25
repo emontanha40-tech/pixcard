@@ -6,6 +6,7 @@ import {
   GIFT_CARD_THEMES,
   GIFT_NET_PRESETS_CENTS,
   DEFAULT_PLATFORM_FEE_CENTS,
+  InvalidCnpjError,
   InvalidCpfError,
   InvalidThemeError,
   InvalidWhatsappError,
@@ -17,10 +18,17 @@ import {
   MoneyInvariantError,
   normalizeBrazilianWhatsapp,
   normalizeCpf,
+  normalizeCpfOrCnpj,
 } from '@pixcard/core';
 import type { OrderGiftCardRepository, OrderWithGiftCards } from '@pixcard/database';
 import type { ExternalAdapters } from '../adapters.js';
 import type { QueueRuntime } from '../queue.js';
+import type { DictValidationService } from '../services/dict-validation.service.js';
+import type { RedisRateLimiter } from '../services/rate-limit.service.js';
+
+interface DictLookupRequestBody {
+  pixKey: string;
+}
 
 interface CreateB2COrderBody {
   idempotencyKey?: string;
@@ -33,12 +41,21 @@ interface CreateB2COrderBody {
   scheduledAt?: string | null;
   buyer: {
     name: string;
-    cpf: string;
+    cpf?: string;
+    cnpj?: string;
+    document?: string;
     whatsapp: string;
   };
+  invoice?: {
+    useBuyerData?: boolean;
+    name?: string;
+    document?: string;
+    email?: string;
+  };
   recipient: {
-    name: string;
-    cpf: string;
+    name?: string;
+    cpf?: string;
+    dictValidationToken?: string;
     whatsapp: string;
   };
 }
@@ -85,6 +102,8 @@ export async function registerOrderRoutes(
     orderRepo: OrderGiftCardRepository;
     adapters: ExternalAdapters;
     queueRuntime: QueueRuntime;
+    rateLimiter: RedisRateLimiter;
+    dictValidationService: DictValidationService;
   },
 ): Promise<void> {
   app.get('/api/v1/themes', async () => {
@@ -92,6 +111,71 @@ export async function registerOrderRoutes(
       themes: GIFT_CARD_THEMES,
       netPresetsCents: GIFT_NET_PRESETS_CENTS,
       defaultPlatformFeeCents: DEFAULT_PLATFORM_FEE_CENTS,
+      adapterMode: deps.adapters.mode,
+    };
+  });
+
+  // Pre-validate recipient Pix key via DICT (rate-limited, LGPD-masked CPF, opaque server token)
+  app.post<{ Body: DictLookupRequestBody }>('/api/v1/dict/lookup', async (request, reply) => {
+    const rawKey = String(request.body?.pixKey ?? '').trim();
+    if (rawKey.length < 5 || rawKey.length > 140) {
+      return reply.code(400).send({
+        error: 'INVALID_PIX_KEY',
+        message: 'Informe uma chave Pix válida (CPF, celular, e-mail ou chave aleatória).',
+      });
+    }
+
+    const clientIp =
+      (typeof request.headers['x-forwarded-for'] === 'string'
+        ? request.headers['x-forwarded-for'].split(',')[0]?.trim()
+        : '') || request.ip || 'unknown';
+    const rl = await deps.rateLimiter.check({
+      scope: 'dict-lookup',
+      key: clientIp,
+      limit: 25,
+      windowSeconds: 5 * 60,
+    });
+    if (!rl.allowed) {
+      return reply.code(429).send({
+        error: 'RATE_LIMITED',
+        message: `Muitas consultas de chave Pix. Tente novamente em ${rl.retryAfterSeconds}s.`,
+      });
+    }
+
+    const lookup = await deps.adapters.pixPayoutDict.lookupDictKey(rawKey);
+    if (!lookup.found || !lookup.holderCpf) {
+      return reply.code(404).send({
+        error: 'PIX_KEY_NOT_FOUND',
+        message: 'Chave Pix não encontrada no DICT. Confira a chave digitada ou informe nome e CPF manualmente.',
+      });
+    }
+
+    const keyType = lookup.keyType ?? 'UNKNOWN';
+    const dictValidationToken = await deps.dictValidationService.issueToken({
+      pixKey: lookup.pixKey,
+      holderCpf: lookup.holderCpf,
+      holderName: lookup.holderName ?? null,
+      bankName: lookup.bankName ?? null,
+      keyType,
+    });
+
+    let detectedWhatsapp: string | null = null;
+    if (keyType === 'PHONE') {
+      const digits = rawKey.replace(/\D/g, '');
+      const localDigits = digits.length === 13 && digits.startsWith('55') ? digits.slice(2) : digits;
+      if (localDigits.length === 10 || localDigits.length === 11) {
+        detectedWhatsapp = localDigits;
+      }
+    }
+
+    return {
+      found: true,
+      dictValidationToken,
+      holderName: lookup.holderName ?? 'Titular validado via Pix',
+      cpfMasked: maskCpf(lookup.holderCpf),
+      bankName: lookup.bankName ?? 'Instituição Pix',
+      keyType,
+      detectedWhatsapp,
       adapterMode: deps.adapters.mode,
     };
   });
@@ -112,7 +196,25 @@ export async function registerOrderRoutes(
       const pricing = calculateTaxaPorFora(body.netAmountCents);
       const themeId = assertThemeId(body.themeId);
       const buyerName = String(body.buyer.name ?? '').trim();
-      const recipientName = String(body.recipient.name ?? '').trim();
+
+      let resolvedRecipientName = String(body.recipient.name ?? '').trim();
+      let resolvedRecipientCpfRaw = String(body.recipient.cpf ?? '').trim();
+
+      if (body.recipient.dictValidationToken) {
+        const verified = await deps.dictValidationService.resolveToken(body.recipient.dictValidationToken);
+        if (!verified) {
+          return reply.code(400).send({
+            error: 'DICT_TOKEN_EXPIRED',
+            message: 'A validação da chave Pix expirou. Toque em Validar chave Pix novamente.',
+          });
+        }
+        resolvedRecipientCpfRaw = verified.holderCpf;
+        if (!resolvedRecipientName && verified.holderName) {
+          resolvedRecipientName = verified.holderName;
+        }
+      }
+
+      const recipientName = resolvedRecipientName;
       if (buyerName.length < 3 || recipientName.length < 3) {
         return reply.code(400).send({
           error: 'INVALID_NAME',
@@ -120,9 +222,19 @@ export async function registerOrderRoutes(
         });
       }
 
-      const buyerDocument = normalizeCpf(String(body.buyer.cpf ?? ''));
+      const rawBuyerDoc = String(body.buyer.document ?? body.buyer.cnpj ?? body.buyer.cpf ?? '');
+      const buyerDocNormalized = normalizeCpfOrCnpj(rawBuyerDoc);
+      const useSeparateInvoice = body.invoice && body.invoice.useBuyerData === false;
+      const buyerDocument =
+        useSeparateInvoice && body.invoice?.document?.trim()
+          ? normalizeCpfOrCnpj(body.invoice.document)
+          : buyerDocNormalized;
+      const finalBuyerName =
+        useSeparateInvoice && body.invoice?.name?.trim() && body.invoice.name.trim().length >= 3
+          ? body.invoice.name.trim()
+          : buyerName;
       const buyerWhatsapp = normalizeBrazilianWhatsapp(String(body.buyer.whatsapp ?? ''));
-      const recipientCpf = normalizeCpf(String(body.recipient.cpf ?? ''));
+      const recipientCpf = normalizeCpf(resolvedRecipientCpfRaw);
       const recipientWhatsapp = normalizeBrazilianWhatsapp(String(body.recipient.whatsapp ?? ''));
 
       const personalMessage = body.personalMessage ? String(body.personalMessage).trim().slice(0, 240) : null;
@@ -174,7 +286,7 @@ export async function registerOrderRoutes(
 
       const created = await deps.orderRepo.createB2COrderWithGiftCard({
         idempotencyKey,
-        buyerName,
+        buyerName: finalBuyerName,
         buyerDocument,
         buyerWhatsapp,
         netAmountCents: pricing.netAmountCents,
@@ -213,6 +325,7 @@ export async function registerOrderRoutes(
       if (
         error instanceof MoneyInvariantError ||
         error instanceof InvalidCpfError ||
+        error instanceof InvalidCnpjError ||
         error instanceof InvalidWhatsappError ||
         error instanceof InvalidThemeError
       ) {

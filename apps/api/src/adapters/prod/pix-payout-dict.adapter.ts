@@ -55,7 +55,10 @@ export class HttpPixPayoutDictAdapter implements PixPayoutDictPort {
       const data = await providerJsonRequest<{
         found?: boolean;
         cpfCnpj?: string;
-        owner?: { cpfCnpj?: string };
+        ownerName?: string;
+        bankName?: string;
+        ispbName?: string;
+        owner?: { cpfCnpj?: string; name?: string };
         ispb?: string;
       }>({
         providerName: 'AsaasDictLookup',
@@ -66,10 +69,14 @@ export class HttpPixPayoutDictAdapter implements PixPayoutDictPort {
       });
 
       const holderCpf = safeNormalizeCpf(data.owner?.cpfCnpj ?? data.cpfCnpj);
+      const holderName = (data.owner?.name ?? data.ownerName ?? '').trim() || null;
+      const bankName = (data.ispbName ?? data.bankName ?? '').trim() || null;
       return {
         found: Boolean(data.found ?? holderCpf),
         pixKey: cleanedKey,
         holderCpf,
+        holderName,
+        bankName,
         ispb: data.ispb ?? null,
       };
     }
@@ -77,6 +84,11 @@ export class HttpPixPayoutDictAdapter implements PixPayoutDictPort {
     const data = await providerJsonRequest<{
       found?: boolean;
       holderCpf?: string;
+      holderName?: string;
+      ownerName?: string;
+      name?: string;
+      bankName?: string;
+      institutionName?: string;
       taxID?: string;
       ispb?: string | null;
     }>({
@@ -91,10 +103,14 @@ export class HttpPixPayoutDictAdapter implements PixPayoutDictPort {
     });
 
     const holderCpf = safeNormalizeCpf(data.holderCpf ?? data.taxID);
+    const holderName = (data.holderName ?? data.ownerName ?? data.name ?? '').trim() || null;
+    const bankName = (data.bankName ?? data.institutionName ?? '').trim() || null;
     return {
       found: Boolean(data.found ?? holderCpf),
       pixKey: cleanedKey,
       holderCpf,
+      holderName,
+      bankName,
       ispb: data.ispb ?? null,
     };
   }

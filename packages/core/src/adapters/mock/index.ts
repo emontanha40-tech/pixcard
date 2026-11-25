@@ -11,6 +11,7 @@ import type {
   PixCashInPort,
   PixCashInWebhookEvent,
   PixChargeResult,
+  PixKeyKind,
   PixPayoutDictPort,
   PixPayoutResult,
   PixRefundInput,
@@ -18,6 +19,70 @@ import type {
   WhatsAppDeliveryResult,
   WhatsAppPort,
 } from '../../ports/index.js';
+
+const DEMO_HOLDER_NAMES = [
+  'Tainá Montanha',
+  'Mariana Almeida',
+  'Lucas Ferreira',
+  'Camila Rodrigues',
+  'Rafael Oliveira',
+  'Beatriz Santos',
+  'Gabriel Costa',
+  'Juliana Mendes',
+] as const;
+
+const DEMO_BANKS = [
+  { ispb: '18236120', name: 'Nu Pagamentos S.A.' },
+  { ispb: '60701190', name: 'Itaú Unibanco S.A.' },
+  { ispb: '00000000', name: 'Banco do Brasil S.A.' },
+  { ispb: '60746948', name: 'Banco Bradesco S.A.' },
+  { ispb: '90400888', name: 'Banco Santander S.A.' },
+  { ispb: '00416968', name: 'Banco Inter S.A.' },
+] as const;
+
+function buildValidDeterministicCpf(seed: string): string {
+  const hex = createHash('sha256').update(`pixcard:demo-cpf:${seed}`).digest('hex');
+  const digits: number[] = [];
+  for (let i = 0; i < 9; i++) {
+    digits.push(parseInt(hex.slice(i * 2, i * 2 + 2), 16) % 10);
+  }
+  if (digits.every((d) => d === digits[0])) {
+    digits[8] = (digits[8]! + 1) % 10;
+  }
+  const calcCheck = (len: number) => {
+    let sum = 0;
+    for (let i = 0; i < len; i++) {
+      sum += digits[i]! * (len + 1 - i);
+    }
+    const mod = (sum * 10) % 11;
+    return mod === 10 ? 0 : mod;
+  };
+  digits.push(calcCheck(9));
+  digits.push(calcCheck(10));
+  return digits.join('');
+}
+
+function pickDemoMeta(seed: string): { holderName: string; bankName: string; ispb: string } {
+  const hash = createHash('sha256').update(seed).digest();
+  const holderName = DEMO_HOLDER_NAMES[hash[0]! % DEMO_HOLDER_NAMES.length]!;
+  const bank = DEMO_BANKS[hash[1]! % DEMO_BANKS.length]!;
+  return { holderName, bankName: bank.name, ispb: bank.ispb };
+}
+
+function classifyDemoPixKey(raw: string): PixKeyKind {
+  const trimmed = raw.trim();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return 'EMAIL';
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) return 'EVP';
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length === 11 && isValidCpf(digits)) {
+    if (trimmed.includes('(') || trimmed.startsWith('+55')) return 'PHONE';
+    return 'CPF';
+  }
+  if (digits.length === 10 || digits.length === 11 || (digits.length === 13 && digits.startsWith('55'))) {
+    return 'PHONE';
+  }
+  return 'UNKNOWN';
+}
 
 function deterministicHash(seed: string): string {
   return createHash('sha256').update(seed).digest('hex').slice(0, 16);
@@ -105,44 +170,78 @@ export class MockPixPayoutDictAdapter implements PixPayoutDictPort {
   async lookupDictKey(pixKey: string): Promise<DictLookupResult> {
     const trimmed = pixKey.trim();
     if (trimmed.startsWith('notfound:')) {
-      return { found: false, pixKey: trimmed, holderCpf: null, ispb: null };
+      return { found: false, pixKey: trimmed, holderCpf: null, holderName: null, bankName: null, keyType: 'UNKNOWN', ispb: null };
     }
     if (this.customDictRegistry.has(trimmed)) {
+      const cpf = this.customDictRegistry.get(trimmed) ?? null;
+      const meta = pickDemoMeta(cpf ?? trimmed);
       return {
         found: true,
         pixKey: trimmed,
-        holderCpf: this.customDictRegistry.get(trimmed) ?? null,
-        ispb: '00000000',
+        holderCpf: cpf,
+        holderName: meta.holderName,
+        bankName: meta.bankName,
+        keyType: classifyDemoPixKey(trimmed),
+        ispb: meta.ispb,
       };
     }
     if (trimmed.startsWith('mismatch:')) {
+      const meta = pickDemoMeta(MockPixPayoutDictAdapter.MISMATCH_SIMULATED_CPF);
       return {
         found: true,
         pixKey: trimmed,
         holderCpf: MockPixPayoutDictAdapter.MISMATCH_SIMULATED_CPF,
-        ispb: '00000000',
+        holderName: meta.holderName,
+        bankName: meta.bankName,
+        keyType: 'CPF',
+        ispb: meta.ispb,
       };
     }
     if (trimmed.startsWith('valid:') || trimmed.startsWith('fail-once:')) {
       const candidate = trimmed.split(':')[1] ?? '';
       if (isValidCpf(candidate)) {
+        const cpf = normalizeCpf(candidate);
+        const meta = pickDemoMeta(cpf);
         return {
           found: true,
           pixKey: trimmed,
-          holderCpf: normalizeCpf(candidate),
-          ispb: '00000000',
+          holderCpf: cpf,
+          holderName: meta.holderName,
+          bankName: meta.bankName,
+          keyType: 'CPF',
+          ispb: meta.ispb,
         };
       }
     }
-    if (isValidCpf(trimmed)) {
+    const kind = classifyDemoPixKey(trimmed);
+    if (kind === 'CPF') {
+      const cpf = normalizeCpf(trimmed);
+      const meta = pickDemoMeta(cpf);
       return {
         found: true,
         pixKey: trimmed,
-        holderCpf: normalizeCpf(trimmed),
-        ispb: '00000000',
+        holderCpf: cpf,
+        holderName: meta.holderName,
+        bankName: meta.bankName,
+        keyType: 'CPF',
+        ispb: meta.ispb,
       };
     }
-    return { found: false, pixKey: trimmed, holderCpf: null, ispb: null };
+    if (kind === 'PHONE' || kind === 'EMAIL' || kind === 'EVP') {
+      const normalizedSeed = kind === 'PHONE' ? trimmed.replace(/\D/g, '') : trimmed.toLowerCase();
+      const cpf = buildValidDeterministicCpf(normalizedSeed);
+      const meta = pickDemoMeta(normalizedSeed);
+      return {
+        found: true,
+        pixKey: trimmed,
+        holderCpf: cpf,
+        holderName: meta.holderName,
+        bankName: meta.bankName,
+        keyType: kind,
+        ispb: meta.ispb,
+      };
+    }
+    return { found: false, pixKey: trimmed, holderCpf: null, holderName: null, bankName: null, keyType: 'UNKNOWN', ispb: null };
   }
 
   async executePayout(input: ExecutePixPayoutInput): Promise<PixPayoutResult> {

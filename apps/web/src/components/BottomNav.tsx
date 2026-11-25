@@ -10,40 +10,137 @@ export function BottomNav() {
     return null;
   }
 
+  const isHome = pathname === '/';
+  const isPresentes = pathname.startsWith('/lotes');
+  const isGestao = pathname.startsWith('/painel');
+
   const items = [
     {
       href: '/',
       label: 'Início',
-      active: pathname === '/',
+      active: isHome,
       icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 10.5 12 3l9 7.5" />
-          <path d="M5 9.8V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.8" />
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M4.5 10.6L11.2 4.9a1.25 1.25 0 0 1 1.6 0l6.7 5.7a1.25 1.25 0 0 1 .45.96V18.5a2 2 0 0 1-2 2H6.05a2 2 0 0 1-2-2v-6.94c0-.37.16-.72.45-.96Z"
+            fill="currentColor"
+            fillOpacity={isHome ? 0.22 : 0.1}
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M2.75 11.25L11.2 4.05a1.25 1.25 0 0 1 1.6 0l8.45 7.2"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M9.5 20.5v-5.2a1.3 1.3 0 0 1 1.3-1.3h2.4a1.3 1.3 0 0 1 1.3 1.3v5.2"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       ),
     },
     {
       href: '/lotes',
       label: 'Presentes',
-      active: pathname.startsWith('/lotes'),
+      active: isPresentes,
       icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M20 12v10H4V12" />
-          <path d="M2 7h20v5H2z" />
-          <path d="M12 22V7" />
-          <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z" />
-          <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" />
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+        >
+          <rect
+            x="4.25"
+            y="11.25"
+            width="15.5"
+            height="9.25"
+            rx="2.2"
+            fill="currentColor"
+            fillOpacity={isPresentes ? 0.22 : 0.1}
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <rect
+            x="3"
+            y="7.25"
+            width="18"
+            height="4"
+            rx="1.4"
+            fill="currentColor"
+            fillOpacity={isPresentes ? 0.28 : 0.12}
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M12 7.25V20.5"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+          />
+          <path
+            d="M12 7.25H8.35a2.1 2.1 0 1 1 0-4.2c2.25 0 3.65 2.4 3.65 4.2Z"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M12 7.25h3.65a2.1 2.1 0 1 0 0-4.2c-2.25 0-3.65 2.4-3.65 4.2Z"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       ),
     },
     {
       href: '/painel',
       label: 'Gestão',
-      active: pathname.startsWith('/painel'),
+      active: isGestao,
       icon: (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 3v18h18" />
-          <path d="m7 14 4-4 3 3 5-6" />
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+        >
+          <rect
+            x="3.25"
+            y="3.75"
+            width="17.5"
+            height="16.5"
+            rx="3.4"
+            fill="currentColor"
+            fillOpacity={isGestao ? 0.22 : 0.1}
+            stroke="currentColor"
+            strokeWidth="1.9"
+          />
+          <path
+            d="M7.5 15.25v-3.2M12 15.25V9.25M16.5 15.25v-4.6"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+          />
+          <circle cx="16.5" cy="7.9" r="1.15" fill="currentColor" />
         </svg>
       ),
     },

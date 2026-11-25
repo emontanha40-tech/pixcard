@@ -525,11 +525,13 @@ export const CUSTOM_CARD_COLORS: readonly CustomColorSwatch[] = [
   { id: 'carvao', label: 'Carvão', hex: '#27272a' },
 ] as const;
 
-export function encodeCustomArtworkId(hex: string, title: string, badge: string): string {
-  const safeHex = /^#[0-9a-fA-F]{6}$/.test(hex.trim()) ? hex.trim() : '#0b2e2a';
+export function encodeCustomArtworkId(colorOrPresetRef: string, title: string, badge: string): string {
+  const trimmed = colorOrPresetRef.trim();
+  const safeBg =
+    /^#[0-9a-fA-F]{6}$/.test(trimmed) || /^@[a-z0-9_]+$/i.test(trimmed) ? trimmed : '#0b2e2a';
   const safeTitle = title.replace(/\|/g, ' ').trim().slice(0, 48) || 'Meu PixCard';
   const safeBadge = badge.replace(/\|/g, ' ').trim().slice(0, 24) || 'Personalizado';
-  return `custom:${safeHex}|${safeTitle}|${safeBadge}`;
+  return `custom:${safeBg}|${safeTitle}|${safeBadge}`;
 }
 
 export function parseCustomArtworkId(artworkId: string | null | undefined): {
@@ -539,8 +541,18 @@ export function parseCustomArtworkId(artworkId: string | null | undefined): {
 } | null {
   if (!artworkId || !artworkId.startsWith('custom:')) return null;
   const parts = artworkId.slice('custom:'.length).split('|');
-  const hex = parts[0] && /^#[0-9a-fA-F]{6}$/.test(parts[0]) ? parts[0] : '#0b2e2a';
+  const rawBg = parts[0]?.trim() ?? '';
+  let background = '#0b2e2a';
+  if (/^#[0-9a-fA-F]{6}$/.test(rawBg)) {
+    background = rawBg;
+  } else if (rawBg.startsWith('@')) {
+    const presetId = rawBg.slice(1);
+    const preset = CUSTOM_CARD_ARTWORKS.find((a) => a.id === presetId);
+    if (preset) {
+      background = preset.background;
+    }
+  }
   const title = parts[1]?.trim() || 'PixCard Personalizado';
   const badge = parts[2]?.trim() || 'Personalizado';
-  return { background: hex, title, badge };
+  return { background, title, badge };
 }

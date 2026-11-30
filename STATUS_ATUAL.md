@@ -31,3 +31,5 @@ Versão atual: **v1.1 VALIDADA NO DOCKER — APP + LOJA WEB + CENTRAL PIXCARD BU
 - Risco & DICT: `apps/api/src/services/risk-control.service.ts`, `apps/api/src/services/dict-validation.service.ts`, `apps/api/src/adapters/prod/{pix-cash-in,pix-payout-dict}.adapter.ts`, `apps/api/src/adapters.ts`
 - API & Banco: `apps/api/src/routes/{orders,redemption,batch-ops}.routes.ts`, `packages/database/src/repositories/{batch-operations,fiscal-expiration}.repository.ts`
 - Web & Loja: `apps/web/src/app/loja/page.tsx`, `apps/web/src/components/{BuyGiftCardFlow,OpsDashboardView,BottomNav,AppShellFrame}.tsx`, `apps/web/src/app/{layout,globals.css,painel/page,lotes/page}.tsx`
+
+- 2026-11-30: regras de engenharia sênior do Assessor de Programação aplicadas (`docs/REGRAS_ENGENHEIRO*.md` + bloco `regras-engenheiro-senior-v1` em CLAUDE.md/GEMINI.md/AGENTS.md). Fonte única: repositório Assessor-Programacao.
